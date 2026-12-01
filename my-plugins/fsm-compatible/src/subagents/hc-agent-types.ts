@@ -1,4 +1,6 @@
-export type HcAgentToolName = "agent" | "agent_list" | "agent_send" | "agent_stop";
+export type HcAgentToolName = "agent" | "agent_list" | "agent_status" | "agent_send" | "agent_stop";
+
+import type { HcRunRecord } from "./hc-run-record.ts";
 
 export type HcAgentRelation = "self" | "parent" | "child" | "sibling";
 
@@ -25,6 +27,8 @@ export interface HcAgentSession {
 	time_created: number;
 	workdir: HcAgentWorkdir | undefined;
 	status: "busy" | "retry" | "idle";
+	run: HcRunRecord | undefined;
+	lastStepAt: number | undefined;
 }
 
 export interface HcAgentMember extends Omit<HcAgentSession, "status"> {
@@ -60,4 +64,11 @@ export interface HcAgentStarted {
 export interface HcStopOutcome {
 	stopped: string[];
 	failed: { session_id: string; reason: string }[];
+}
+
+export interface HcAgentTargetState {
+	readonly name: string | undefined;
+	readonly run: HcRunRecord | undefined;
+	readonly child: boolean;
+	readonly status: "running" | "idle";
 }

@@ -1,6 +1,8 @@
 import type { AgentMessage } from "@earendil-works/pi-agent-core";
 import type { AssistantMessage, ToolResultMessage } from "@earendil-works/pi-ai";
 import { classifyHcRunOutcome, renderAgentNotification, type HcDelegationOutcome } from "./hc-agent-delegation.ts";
+import { endedHcRun, outcomeOfHcRun } from "./hc-run-record.ts";
+import { formatHcClock, formatHcInstant } from "./hc-run-text.ts";
 import type { HcAgentRuntimeServices } from "./hc-agent-services.ts";
 import { recordInboxSidecar } from "./hc-inbox-sidecar.ts";
 import type { HcSessionRecord } from "./hc-session-record.ts";
@@ -42,34 +44,33 @@ function reportableWhy(services: HcAgentRuntimeServices, record: HcSessionRecord
 	return liveDescendantExists(services, record) ? "live-descendant" : "ok";
 }
 
-/**
- * The only HC run boundary inside a Pi run is a turn the stop gate blocked
- * (marked turnProfile="build" by markStopContinuation). Plain tool turns are
- * mid-run in HC too and must stay silent.
- */
-export function turnBoundaryReportable(record: HcSessionRecord): boolean {
-	return record.parent_id !== undefined && record.notify && record.turnProfile === "build";
-}
-
 async function deliverParentNotice(services: HcAgentRuntimeServices, record: HcSessionRecord, outcome: HcDelegationOutcome): Promise<void> {
 	const parentId = record.parent_id;
 	if (parentId === undefined) return;
 	const state = outcome.kind === "completed" ? "completed" : "error";
 	const description = record.description ?? record.title;
-	const summary = outcome.kind === "completed" ? `Agent completed: ${description}` : `Agent failed: ${description}`;
-	const text = outcome.kind === "cancelled" ? "" : renderAgentNotification({ sessionId: record.session_id, state, summary, text: outcome.text });
+	const ended = record.run ? endedHcRun(record.run) : undefined;
+	const suffix = ended ? ` (run ${ended.number}, ended ${formatHcClock(ended.ended_at)})` : "";
+	const summary = `${outcome.kind === "completed" ? "Agent completed" : "Agent failed"}: ${description}${suffix}`;
+	const text = outcome.kind === "cancelled" ? "" : renderAgentNotification({
+		sessionId: record.session_id, state, summary, text: outcome.text,
+		...(ended ? { run: ended.number, ended: formatHcInstant(ended.ended_at) } : {}),
+	});
+	const meta = { kind: "agent_notification", summary, sender: record.session_id,
+		...(record.name !== undefined ? { sender_name: record.name } : {}),
+		...(record.agent_type !== undefined ? { sender_agent: record.agent_type } : {}) };
 	const parent = services.directory.get(parentId);
 	if (parent.session_id === services.root.rootSessionId) {
 		// HC lifecycle.ts:456: completion notices travel the inbox (a user
 		// message, steered in when busy), never a flush-at-turn-boundary
 		// custom channel — the latter races the parent's next model step.
-		await services.deliverRendered(parentId, text);
+		await services.deliverRendered(parentId, text, { meta });
 		return;
 	}
 	if (!parent.handle) {
 		await services.host.open(parent, services.launchPlan(parent), services.observe);
 	}
-	recordInboxSidecar(parent, text);
+	recordInboxSidecar(parent, text, meta);
 	await services.host.deliver(parent, text);
 }
 

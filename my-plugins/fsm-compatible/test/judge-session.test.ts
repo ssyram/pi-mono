@@ -57,19 +57,21 @@ test("a captured structured output turn ends with a complete terminal envelope",
 	assert.equal(context.store.getJudge(sid)?.lifecycle, "idle");
 });
 
-test("invalid attempts stay error parts and a later valid capture still completes the turn", async (t) => {
+test("host-schema coercion lands in the capture; the real declared schema rides the wire", async (t) => {
 	const context = await harness();
 	t.after(context.cleanup);
+	// The StructuredOutput parameters are the daemon-declared schema now, so
+	// the host coerces arguments to it before execute (42 -> "42") and the
+	// coerced value is what captures; capture-level invalid handling stays
+	// covered by capture-turn.test.ts.
 	context.faux.setResponses([
-		fauxAssistantMessage([fauxToolCall("StructuredOutput", { verdict: 42 }, { id: "bad" })], { stopReason: "toolUse" }),
-		fauxAssistantMessage([fauxToolCall("StructuredOutput", { verdict: "block" }, { id: "good" })], { stopReason: "toolUse" }),
+		fauxAssistantMessage([fauxToolCall("StructuredOutput", { verdict: 42 }, { id: "coerced" })], { stopReason: "toolUse" }),
 	]);
 	const sid = context.sessions.create();
 	const envelope = await context.sessions.run(sid, input());
 	const parts = envelope.parts.filter((item) => item.type === "tool" && item.tool === "StructuredOutput");
-	assert.deepEqual(parts.map((part) => part.type === "tool" ? part.state.status : ""), ["error", "completed"]);
-	assert.equal(parts[0]?.type === "tool" ? parts[0].callID : undefined, "bad");
-	assert.ok(parts[0]?.type === "tool" ? parts[0].state.error !== undefined : false);
+	assert.deepEqual(parts.map((part) => part.type === "tool" ? part.state.status : ""), ["completed"]);
+	assert.deepEqual(parts[0]?.type === "tool" ? parts[0].state.input : undefined, { verdict: "42" });
 });
 
 test("two different valid captures are both preserved as real conflict material", async (t) => {

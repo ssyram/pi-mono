@@ -15,8 +15,8 @@ import { createHcAgent } from "./hc-agent-create.ts";
 import { findHcAgentDefinition, HC_NATIVE_AGENT_DEFINITIONS, type HcAgentDefinition } from "./hc-agent-definitions.ts";
 import { renderAgentMessage } from "./hc-agent-message.ts";
 import { recordInboxSidecar } from "./hc-inbox-sidecar.ts";
-import { classifyFromRun, recheckDeferredHcReports, reportHcRunEnd, turnBoundaryReportable } from "./hc-agent-report.ts";
-import { classifyHcRunOutcome } from "./hc-agent-delegation.ts";
+import { classifyFromRun, recheckDeferredHcReports, reportHcRunEnd } from "./hc-agent-report.ts";
+import { beginHcRun, endHcRun, outcomeOfHcRun } from "./hc-run-record.ts";
 import type { HcAgentMessage, HcAgentModel } from "./hc-agent-types.ts";
 import type { HcAgentRuntimeServices } from "./hc-agent-services.ts";
 import { HcNicoSessionHost, hcModelRef, type HcNicoLaunchPlan } from "./hc-nico-host.ts";
@@ -26,6 +26,7 @@ import type { CrossTreeRegistry } from "./hc-session-registry.ts";
 import { publishHcExecution } from "./hc-record-publish.ts";
 import { hcFleetView, type FleetView } from "./hc-fleet-view.ts";
 import { hcChildHook } from "./hc-child-hooks.ts";
+import type { HookRunner } from "../gates/hook-runner.ts";
 import type { ChildSessionEvent, ChildSessionFactory } from "./hc-nico-factory.ts";
 import { HcFleetExternalBridge } from "../tui/hc-fleet-external.ts";
 
@@ -43,6 +44,7 @@ export interface HcRuntimeDeps {
 	readonly broker: FsmInvoker;
 	readonly catalog: ReadonlyMap<string, FsmTool>;
 	readonly request: DaemonRequester;
+	readonly hook: HookRunner;
 	readonly judges: JudgeSessions;
 	/** Injection seam for headless smoke runs; production uses the default Nico factory. */
 	readonly hostFactory?: () => ChildSessionFactory;
@@ -56,28 +58,6 @@ export interface HcRuntimeHandle {
 	refresh(): void;
 	manualLaunch(input: { description: string; prompt: string; subagent_type: string; name?: string; cwd?: string; model: HcAgentModel; variant: string }): Promise<{ session_id: string }>;
 	close(): Promise<void>;
-}
-
-/** HC applyAgentRoster parity: a sentinel-marked block on the last user
- * message naming the session's direct children (running rows, else a
- * none-(N idle) summary). */
-function withAgentRoster(directory: HcSessionDirectory, sessionId: string, text: string): string {
-	const children = directory.list().filter((record) => record.parent_id === sessionId);
-	if (children.length === 0) return text;
-	const live = children
-		.filter((record) => record.status === "busy" || record.status === "retry")
-		.sort((left, right) => right.time_created - left.time_created);
-	const shown = live.slice(0, 10);
-	const rows = shown.map((record) => `  ${record.session_id}  ${record.name ?? ""}  — ${record.title}`);
-	const roster = [
-		"<!-- opencode:subagents -->",
-		shown.length === 0
-			? `Your subagents working right now: none (${children.length - live.length} idle).`
-			: "Your subagents working right now:",
-		...rows,
-		...(live.length > 10 ? [`  ${live.length - 10} more are running.`] : []),
-	].join("\n");
-	return `${text}\n${roster}`;
 }
 
 /** Owning runtime for one HC session tree; children are in-process Nico sessions. */
@@ -137,30 +117,34 @@ export async function openHcAgentRuntime(deps: HcRuntimeDeps): Promise<HcRuntime
 				body: { session_id: binding.rootSessionId, agent_id: agentId } }));
 		},
 		deliverMessage: async (message: HcAgentMessage) => {
-			await services.deliverRendered(message.target, renderAgentMessage(message));
+			await services.deliverRendered(message.target, renderAgentMessage(message), {
+				wake: { kind: "agent", session: message.sender,
+					...(message.sender_name !== undefined ? { name: message.sender_name } : {}),
+					...(message.sender_agent !== undefined ? { agent: message.sender_agent } : {}) },
+			});
 		},
-		deliverRendered: async (target: string, rendered: string) => {
+		deliverRendered: async (target: string, rendered: string, options) => {
 			// HC inbox delivery is a plain user message (string content on the
 			// wire): busy → read at the next step (steer), idle → next run.
-			// HC applies the agent roster only when a delivery STARTS a turn
-			// (idle wake): direct children as a sentinel-marked block.
 			if (target === binding.rootSessionId) {
 				const idle = deps.ctx.isIdle();
-				const text = idle ? withAgentRoster(directory, target, rendered) : rendered;
 				const rootFile = deps.ctx.sessionManager.getSessionFile();
 				if (rootFile) {
-					void appendFile(join(dirname(rootFile), "inbox.jsonl"), JSON.stringify({ text, ts: Date.now() }) + "\n").catch(() => {});
+					void appendFile(join(dirname(rootFile), "inbox.jsonl"), JSON.stringify({ text: rendered, ts: Date.now(), ...(options?.meta ? { meta: options.meta } : {}) }) + "\n").catch(() => {});
 				}
-				await pi.sendUserMessage(text, idle ? undefined : { deliverAs: "steer" });
+				await pi.sendUserMessage(rendered, idle ? undefined : { deliverAs: "steer" });
 				return true;
 			}
 			const record = directory.find(target);
 			if (!record) return false;
 			if (!record.handle) await host.open(record, services.launchPlan(record), services.observe);
-			delete record.turnProfile;
-			const outgoing = record.status === "idle" ? withAgentRoster(directory, target, rendered) : rendered;
-			recordInboxSidecar(record, outgoing);
-			await host.deliver(record, outgoing);
+			if (record.status === "idle") {
+				// An idle delivery starts the next run; any still-open record is
+				// closed as lost by beginHcRun, exactly HC's crash rule.
+				record.run = beginHcRun(record.run, Date.now(), options?.wake ?? { kind: "system" });
+			}
+			recordInboxSidecar(record, rendered, options?.meta);
+			await host.deliver(record, rendered);
 			return true;
 		},
 		deliverNotification: async (parentId, text, meta) => {
@@ -178,7 +162,6 @@ export async function openHcAgentRuntime(deps: HcRuntimeDeps): Promise<HcRuntime
 			if (event.type === "agent_start") {
 				record.status = "busy";
 				record.lastOutcome = undefined;
-				delete record.turnProfile;
 				publishHcExecution(store, record, config.cwd);
 				notifyFleet(record.session_id, event);
 			} else if (event.type === "auto_retry_start") {
@@ -195,34 +178,21 @@ export async function openHcAgentRuntime(deps: HcRuntimeDeps): Promise<HcRuntime
 				record.lastOutcome = { kind: outcome.kind, text: outcome.kind === "cancelled" ? "" : outcome.text,
 					summary: outcome.kind === "completed" ? `Agent completed: ${record.description ?? record.title}`
 						: outcome.kind === "failed" ? `Agent failed: ${record.description ?? record.title}` : "" };
+				if (record.parent_id !== undefined) {
+					record.run = endHcRun(record.run, Date.now(), outcomeOfHcRun(outcome.kind)) ?? record.run;
+				}
 				publishHcExecution(store, record, config.cwd);
 				notifyFleet(record.session_id, event);
 				void reportHcRunEnd(services, deferred, record, outcome).finally(() => {
 					void recheckDeferredHcReports(services, deferred);
 				});
 			} else if (event.type === "turn_end") {
-				// HC prompt.ts reports at run ends. A Stop-blocked turn ends an HC
-				// run (parts-only pause text, reports "completed", continuation is
-				// a NEW run); Pi continues the same agent run, so the only HC run
-				// boundary inside a Pi run is a turn the stop gate blocked — the
-				// gate marks exactly those with turnProfile="build"
-				// (markStopContinuation). Plain tool turns are mid-run in HC too
-				// and must stay silent, or every tool round reports an empty notice.
-				if (turnBoundaryReportable(record)) {
-					const turn = event as unknown as { message?: unknown; toolResults?: unknown[] };
-					const message = turn.message as { role?: string } | undefined;
-					if (message && (message as { role?: string }).role === "assistant") {
-						delete record.turnProfile;
-						const outcome = classifyHcRunOutcome({
-							finalAssistant: message as never,
-							toolResults: (turn.toolResults ?? []) as never[],
-						}, record.session_id);
-						if (outcome.kind !== "cancelled") {
-							void reportHcRunEnd(services, deferred, record, outcome);
-						}
-					}
-				}
+				// fmv3: a Stop-blocked turn does not end a run. The block reason is
+				// the next user message of the same session, so the same run carries
+				// on and nothing reports here.
+				notifyFleet(record.session_id, event);
 			} else if (event.type === "message_end") {
+				record.lastStepAt = Date.now();
 				notifyFleet(record.session_id, event);
 			}
 		},
@@ -234,12 +204,13 @@ export async function openHcAgentRuntime(deps: HcRuntimeDeps): Promise<HcRuntime
 				modelRef: hcModelRef(record.model.providerID, record.model.modelID, record.variant),
 				depth: record.depth,
 				maxDepth: subagentDepth,
-				hooks: [hcChildHook({ services, record, broker: deps.broker, catalog: deps.catalog, request, judges: deps.judges,
-					timeoutMs: config.timeoutMs, analysisEnabled: config.stopAnalysis ?? true, permitted })],
+				hooks: [hcChildHook({ services, record, broker: deps.broker, catalog: deps.catalog, request, hook: deps.hook, judges: deps.judges,
+					timeoutMs: config.timeoutMs, permitted })],
 			};
 		},
 		hasBusyDescendant: (sessionId) => directory.descendants(sessionId)
 			.some((record) => record.status === "busy" || record.status === "retry"),
+		rootBusy: () => !deps.ctx.isIdle(),
 	};
 	return {
 		services,

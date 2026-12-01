@@ -22,6 +22,8 @@ export interface FsmCompatibleConfig {
 	readonly requiredExtensions?: readonly RequiredExtensionInput[];
 	readonly fleetWidgetPlacement?: "aboveEditor" | "belowEditor" | "off";
 	readonly stopAnalysis?: boolean;
+	/** mcp-server-fsm-hook binary: Stop verdicts come from the same hook the OC plugin spawns. */
+	readonly hookCommand?: string;
 	readonly stopJudgeModel?: string;
 	readonly env?: NodeJS.ProcessEnv;
 	readonly scope?: string;
@@ -50,8 +52,9 @@ export async function loadConfig(path?: string): Promise<FsmCompatibleConfig> {
 	const envDir = process.env.FSM_DATA_DIR;
 	// FSM_COMPATIBLE_CLIENT env var overrides the config's clientCommand (CCV runtime client).
 	const envClient = process.env.FSM_COMPATIBLE_CLIENT;
+	const envHook = process.env.FSM_COMPATIBLE_HOOK;
 	// cwd defaults to the host process cwd — FSM hard gates run in the identity cwd,
 	// which must be the agent's real working directory (the workspace).
 	return Object.freeze({ ...parsed, cwd: parsed.cwd ?? process.cwd(), dataDir: envDir ?? parsed.dataDir,
-		...(envClient ? { clientCommand: envClient, clientArgs: [] } : {}) });
+		...(envClient ? { clientCommand: envClient, clientArgs: [] } : {}), ...(envHook ? { hookCommand: envHook } : {}) });
 }

@@ -2,7 +2,7 @@ import { OcHttpError } from "./oc-route.ts";
 import type { OcHandlers } from "./oc-server.ts";
 import type { RecordStore } from "../records/record-store.ts";
 import { projectOcMessages } from "../records/oc-messages.ts";
-import { projectOcRoster, projectOcStatuses } from "../records/oc-roster.ts";
+import { projectOcRoster, projectOcStatuses, type OcSession, type OcSessionModel } from "../records/oc-roster.ts";
 import type { JudgeSessions } from "../judge/judge-session.ts";
 import { parseJudgeInput } from "../judge/judge-input.ts";
 import { RuntimeError } from "../runtime/runtime-error.ts";
@@ -29,14 +29,28 @@ export function createOcHandlers(store: RecordStore, judges: JudgeSessions, extr
 	refresh?: () => void;
 	abortExecution?: (id: string) => Promise<true>;
 	agentMessage?: (target: string, message: string) => Promise<boolean>;
+	/** Host instance directory projected on every roster row. */
+	directory?: string;
+	/** Model identity for session meta rows (OC Session.Info.model); absent when unknown. */
+	modelOf?: (sessionId: string) => OcSessionModel | undefined;
 }): OcHandlers {
+	const withModel = (row: OcSession): OcSession => {
+		const model = extras?.modelOf?.(row.id);
+		return model ? { ...row, model } : row;
+	};
 	return {
-		roster: () => { extras?.refresh?.(); return projectOcRoster(store); },
-		statuses: () => { extras?.refresh?.(); return Object.fromEntries(projectOcStatuses(store)); },
+		roster: () => { extras?.refresh?.(); return projectOcRoster(store, extras?.directory).map(withModel); },
+		statuses: (directory?: string) => {
+			extras?.refresh?.();
+			// OC scopes /session/status to one host instance directory (workspace
+			// routing); a ?directory= that is not this bridge's sees no rows.
+			if (directory !== undefined && extras?.directory !== undefined && directory !== extras.directory) return {};
+			return Object.fromEntries(projectOcStatuses(store));
+		},
 		session: (id) => {
 			extras?.refresh?.();
-			const roster = projectOcRoster(store).find((session) => session.id === id);
-			if (roster) return roster;
+			const roster = projectOcRoster(store, extras?.directory).find((session) => session.id === id);
+			if (roster) return withModel(roster);
 			requireExecution(store, id);
 			throw new OcHttpError(404);
 		},
@@ -47,7 +61,7 @@ export function createOcHandlers(store: RecordStore, judges: JudgeSessions, extr
 			// host id, so resolve the root host id before matching children.
 			const resolved = store.getExecution(id) ? id : (id === store.rootProtocolId ? store.rootId : null);
 			requireExecution(store, resolved ?? id);
-			return projectOcRoster(store)
+			return projectOcRoster(store, extras?.directory)
 				.filter((session) => session.parentID === id)
 				.map((session) => ({ id: session.id, title: session.title ?? null }));
 		},

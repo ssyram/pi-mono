@@ -1,6 +1,7 @@
 import type { AgentMessage } from "@earendil-works/pi-agent-core";
 import type { ChildBinding, PersistedBinding } from "../binding/actor-binding.ts";
 import type { HcAgentModel, HcAgentWorkdir } from "./hc-agent-types.ts";
+import type { HcRunRecord } from "./hc-run-record.ts";
 import type { ChildSession } from "./hc-nico-factory.ts";
 
 export type HcSessionRunStatus = "busy" | "retry" | "idle";
@@ -35,8 +36,10 @@ export interface HcSessionRecord {
 	/** Messages of the last finished run; runtime fact, never persisted. */
 	lastRunMessages: readonly AgentMessage[] | undefined;
 	lastOutcome: HcRunOutcomeFact | undefined;
-	/** Runtime-only: agent profile of the current turn's wake origin ("build" after a Stop continuation). Not persisted. */
-	turnProfile?: string;
+	/** HC AgentRun record: opens at each fresh start, closes with an outcome. */
+	run: HcRunRecord | undefined;
+	/** Last model-step instant, the agent_status `last step` fact. */
+	lastStepAt: number | undefined;
 	/** Runtime-only: this run already reported to the parent (turn_end beat agent_settled to it). Not persisted. */
 	reportedRun?: boolean;
 }
@@ -102,5 +105,7 @@ export function restoreHcSessionRecord(snapshot: HcSessionSnapshot): HcSessionRe
 		status: "idle",
 		lastRunMessages: undefined,
 		lastOutcome: undefined,
+		run: undefined,
+		lastStepAt: undefined,
 	};
 }

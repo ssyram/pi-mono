@@ -115,7 +115,7 @@ export class JudgeSessions {
 		const capture = new CaptureTurn(input.validate);
 		let agent: Agent | undefined;
 		try {
-			const tools = buildJudgeAgentTools(this.cwd, policy, capture);
+			const tools = buildJudgeAgentTools(this.cwd, policy, capture, input.schema);
 			agent = new Agent({
 				getApiKey: () => source.getApiKey(),
 				streamFn: source.streamFn as never,

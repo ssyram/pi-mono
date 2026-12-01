@@ -11,7 +11,7 @@ function session(
   name: string | undefined,
   status: HcAgentSession["status"] = "idle",
 ): HcAgentSession {
-  return { session_id, parent_id, time_created, name, status, agent_type: "explore", title: session_id, workdir: undefined };
+  return { session_id, parent_id, time_created, name, status, agent_type: "explore", title: session_id, workdir: undefined, run: undefined, lastStepAt: undefined };
 }
 
 const sessions: readonly HcAgentSession[] = [

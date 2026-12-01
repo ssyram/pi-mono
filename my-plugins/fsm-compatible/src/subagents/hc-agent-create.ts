@@ -11,6 +11,7 @@ import { findHcAgentDefinition, hcAgentAvailableNames } from "./hc-agent-definit
 import { prepareAgentWorkdir } from "./hc-agent-workdir.ts";
 import type { HcAgentRuntimeServices } from "./hc-agent-services.ts";
 import type { HcSessionRecord } from "./hc-session-record.ts";
+import { beginHcRun } from "./hc-run-record.ts";
 
 export interface HcAgentCreateInput {
 	readonly caller: string;
@@ -119,6 +120,8 @@ export async function createHcAgent(services: HcAgentRuntimeServices, input: HcA
 		status: "idle",
 		lastRunMessages: undefined,
 		lastOutcome: undefined,
+		run: undefined,
+		lastStepAt: undefined,
 	};
 	services.directory.putCreated(record, services.persist);
 	await services.acquireActor(sessionId);
@@ -129,6 +132,11 @@ export async function createHcAgent(services: HcAgentRuntimeServices, input: HcA
 		throw new Error("hc child session file mismatch");
 	}
 	record.hostSessionId = child.sessionId;
+	// The task prompt is the first run, woken by the creator (AgentRun.wakeSource
+	// H11: run 1's wake is the parent who sent it).
+	record.run = beginHcRun(undefined, Date.now(), { kind: "agent", session: caller.session_id,
+		...(caller.name !== undefined ? { name: caller.name } : {}),
+		...(caller.agent_type !== undefined ? { agent: caller.agent_type } : {}) });
 	await services.host.deliver(record, firstPrompt);
 	return {
 		parentSessionId: caller.session_id,

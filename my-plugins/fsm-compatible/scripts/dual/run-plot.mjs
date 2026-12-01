@@ -5,17 +5,29 @@
 import { createHash } from "node:crypto";
 import { mkdir, rm, writeFile, readFile, appendFile, access, readdir } from "node:fs/promises";
 import { spawn } from "node:child_process";
-import { createWriteStream, writeFileSync, mkdirSync } from "node:fs";
-import { join, resolve } from "node:path";
+import { createWriteStream, writeFileSync, mkdirSync, existsSync } from "node:fs";
+import { join, resolve, dirname } from "node:path";
+import { userInfo } from "node:os";
+import { realpathSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 import { startPiRoots } from "./pi-roots.mjs";
 import { createObservationApi } from "./observation-api.mjs";
+import { resolvePiCli } from "./resolve-pi-cli.mjs";
+import { gitPathEntry, resolveGit } from "./resolve-git.mjs";
 
 const PLUGIN = fileURLToPath(new URL("../..", import.meta.url));
 const REF = resolve(process.env.DUAL_REF ?? join(PLUGIN, "../hc-fsm-reference"));
 const FSM = join(REF, ".runtime/fsm-src/target/release");
 const MOCK = join(REF, ".runtime/mock-src/target/release/mock-llm-server");
-const PI_CLI = process.env.DUAL_PI ?? "/Users/ssyram/.pi/agent/install/releases/1.3.0/node_modules/@earendil-works/pi-coding-agent/dist/cli.js";
+const PI_CLI = resolvePiCli();
+const GIT_BIN = resolveGit();
+// The sandbox PATH must still reach this process's node: RpcClient and the
+// plot engine respawn `node` by name. Only added when the real binary's dir
+// is not already one of the platform segments below (macOS homebrew stays as-is).
+const nodeDir = dirname(realpathSync(process.execPath));
+const systemPath = process.platform === "darwin"
+	? ["/opt/homebrew/bin", "/usr/bin", "/bin", "/usr/sbin", "/sbin"]
+	: ["/usr/local/bin", "/usr/bin", "/bin", "/usr/sbin", "/sbin"];
 const plotArg = process.argv.find((a) => a.startsWith("--plot="))?.slice(7);
 if (!plotArg) throw new Error("usage: node run-plot.mjs --plot=<plot.json>");
 const plotPath = resolve(plotArg);
@@ -37,7 +49,7 @@ const fixturePort = 23000 + (process.pid % 20000);
 	a.writeHead(404).end();
 });
 await new Promise((r) => srv.listen(fixturePort, "127.0.0.1", r)); }
-const env = { LANG: process.env.LANG ?? "en_US.UTF-8", LC_ALL: "C", SHELL: "/bin/bash", USER: process.env.USER ?? "ssyram",
+const env = { LANG: process.env.LANG ?? "en_US.UTF-8", LC_ALL: "C", SHELL: "/bin/bash", USER: process.env.USER ?? userInfo().username,
 	HOME: join(run, "home"), TMPDIR: join(run, "tmp"), XDG_CONFIG_HOME: join(run, "config"), XDG_DATA_HOME: join(run, "data"),
 	XDG_CACHE_HOME: join(run, "cache"), XDG_STATE_HOME: join(run, "state"),
 	FSM_DATA_DIR: fsmData, FSM_STOP_ANALYSIS: stopAnalysis, FSM_CLIENT_LOG: join(run, "fsm-client.log"),
@@ -66,7 +78,8 @@ const env = { LANG: process.env.LANG ?? "en_US.UTF-8", LC_ALL: "C", SHELL: "/bin
 		}
 		return JSON.stringify(replies);
 	})(),
-	PLOT_BINDINGS: JSON.stringify({ run, work, package: engineRoot, "url.fixture": `http://127.0.0.1:${fixturePort}/fixture`, ...(plot.bindings ?? {}) }), PLOT_HC_PORT: String(facadePort), PATH: `${FSM}:/opt/homebrew/bin:/usr/bin:/bin:/usr/sbin:/sbin`,
+	PLOT_BINDINGS: JSON.stringify({ run, work, package: engineRoot, "url.fixture": `http://127.0.0.1:${fixturePort}/fixture`, ...(plot.bindings ?? {}) }), PLOT_HC_PORT: String(facadePort),
+	PATH: [FSM, ...gitPathEntry(GIT_BIN), ...(systemPath.includes(nodeDir) ? [] : [nodeDir]), ...systemPath].join(":"),
 	PLOT_TOOL_DEFS_STRICT: process.env.PLOT_TOOL_DEFS_STRICT ?? "1",
 	RUST_LOG: process.env.FSM_DUAL_DEBUG ? "debug" : process.env.RUST_LOG ?? "" };
 
@@ -171,19 +184,43 @@ export default (pi => { pi.registerProvider("plot", { baseUrl: "${proxiedUrl}/v1
 	models: [{ id: "plot-model", name: "plot-model", input: ["text"], cost: { input: 0, output: 0, cacheRead: 0, cacheWrite: 0, total: 0 }, contextWindow: 200000, maxTokens: 8192 }] }); }) as ExtensionFactory;\n`);
 const configPath = join(run, "plugin-config.json");
 await writeFile(configPath, JSON.stringify({ dataDir, clientCommand: join(FSM, "mcp-server-fsm-client"), clientArgs: [], cwd: work,
-	capacity: 8, timeoutMs: 15000, modelSource: {}, allowedAgentNames: ["general", "explore"], maxDepth: 3 }));
+	// H4-analogous budget: on a loaded Linux box FSM daemon round-trips can
+	// exceed the macOS-era 15s; 120s keeps the tool results semantically
+	// identical while surviving the load.
+	capacity: 8, timeoutMs: 120000, modelSource: {}, allowedAgentNames: ["general", "explore"], maxDepth: 3 }));
 await writeFile(join(work, "committer.json"), JSON.stringify({ name: "dual", email: "dual@localhost" }));
-await import("node:child_process").then((c) => c.spawnSync("/usr/bin/git", ["init", "--quiet", work], { env }));
+await import("node:child_process").then((c) => c.spawnSync(GIT_BIN, ["init", "--quiet", work], { env }));
 
 const piEnv = { ...env, FSM_COMPATIBLE_CLIENT: join(FSM, "mcp-server-fsm-client"), FSM_DUAL_DAEMON_LOG: join(run, "daemon-calls.jsonl"),
+	// dev-0.12 plugin tree: the runtime refuses to open without the Stop hook
+	// binary; PLOT_REAL_HOOK is exactly that binary.
+	FSM_COMPATIBLE_HOOK: env.PLOT_REAL_HOOK,
 	FSM_COMPATIBLE_ROOT_TITLE: String(plot.actors?.root?.title ?? "HC FSM reference") };
 const roots = [];
 let finalMessage = null, failure = null, facade;
 try {
-	await startPiRoots({ run, work, agentDir, configPath, env: piEnv, cliPath: PI_CLI, plugin: PLUGIN, providerExt, roles: plot.roots ?? ["root"] }, roots);
+	await startPiRoots({ run, work, agentDir, configPath, env: piEnv, cliPath: PI_CLI, plugin: PLUGIN, providerExt, roles: plot.roots ?? ["root"], gitBin: GIT_BIN }, roots);
 	if (engineRoot !== REF) await writeFile(join(run, "state.json"), JSON.stringify({
 		bindings: { ...JSON.parse(env.PLOT_BINDINGS), ...Object.fromEntries(roots.map((root) => [`session.${root.role}`, root.protoSid])) }, actors: {}, receipts: {},
 	}, null, 2));
+	// The observation facade needs each root's /session/source identity, which
+	// lands only after the plugin's runtime finishes opening — later than the
+	// RPC session state on fast (Linux) boots. Wait for the real round-trip.
+	{
+		const deadline = Date.now() + 30000;
+		for (;;) {
+			const lines = (await readFile(join(run, "daemon-calls.jsonl"), "utf8").catch(() => "")).split("\n").filter(Boolean);
+			const registered = new Set(lines.flatMap((line) => {
+				try {
+					const event = JSON.parse(line);
+					return event.path?.startsWith("/session/source?") && event.status === 200 ? [event.replyBody?.session_id] : [];
+				} catch { return []; }
+			}));
+			if (roots.every((root) => registered.has(root.protoSid))) break;
+			if (Date.now() > deadline) throw new Error("plugin never registered the roots with the FSM daemon (daemon-calls.jsonl)");
+			await new Promise((r) => setTimeout(r, 100));
+		}
+	}
 	facade = (await import("node:http")).createServer(await createObservationApi(run, roots));
 	await new Promise((r) => facade.listen(facadePort, "127.0.0.1", r));
 	// v5 shell_barrier: a blocked FIFO opens only after its command's printf
@@ -215,7 +252,29 @@ try {
 	barrierWatch.unref();
 
 	try {
-		await Promise.all(roots.map((root) => root.rpc.promptAndWait(plot.actors[root.role].marker + "\n" + (plot.actors[root.role].initial_prompt ?? plot.prompt), undefined, 240000)));
+		// The root prompt spans the whole plot choreography (marker waits); on a
+		// loaded Linux box that outgrows the old 240s budget, so wait the full
+		// experiment budget (H4-analogous). A latched FAILURE ends the plot: stop
+		// waiting and fall through to failure reporting instead of idling to the
+		// timeout.
+		await Promise.race([
+			Promise.all(roots.map((root) => root.rpc.promptAndWait(plot.actors[root.role].marker + "\n" + (plot.actors[root.role].initial_prompt ?? plot.prompt), undefined, 900000)
+				.catch((error) => {
+					const failed = existsSync(join(run, "FAILURE.json"));
+					if (!failed) throw error;
+				}))),
+			new Promise((resolve) => {
+				const state = { stopped: false, timer: undefined };
+				process.once("exit", () => { state.stopped = true; if (state.timer) clearTimeout(state.timer); });
+				const check = () => {
+					if (state.stopped) return;
+					if (existsSync(join(run, "FAILURE.json"))) { state.stopped = true; resolve(null); return; }
+					state.timer = setTimeout(check, 500);
+					state.timer.unref?.();
+				};
+				check();
+			}),
+		]);
 	} finally {
 		for (const root of roots) await writeFile(join(run, `pi-stderr-${root.role}.log`), root.rpc.getStderr()).catch(() => {});
 	}
@@ -256,5 +315,6 @@ try {
 	for (const child of owned) { try { process.kill(-child.pid, "SIGTERM"); } catch {} }
 }
 console.log(JSON.stringify({ run, finalMessage, failure: failure ? String(failure).slice(0, 400) : null }, null, 2));
-if (failure) process.exit(2);
-if (!finalMessage) process.exit(1);
+// Explicit exit: a losing promptAndWait race leaves the RPC client's event
+// timer pending, which would hold the loop for its full budget.
+process.exit(failure ? 2 : finalMessage ? 0 : 1);

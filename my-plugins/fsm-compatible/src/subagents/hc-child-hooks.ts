@@ -9,6 +9,7 @@ import { registerHcSurfaceTools } from "../tools/hc-surface-tools.ts";
 import { installPermissionGate } from "../gates/permission-gate.ts";
 import { installStopGate } from "../gates/stop-gate.ts";
 import type { JudgeSessions } from "../judge/judge-session.ts";
+import type { HookRunner } from "../gates/hook-runner.ts";
 import type { ChildHookExtension } from "./hc-nico-factory.ts";
 import { registerHcAgentTools } from "./hc-agent-tools.ts";
 import type { HcAgentRuntimeServices } from "./hc-agent-services.ts";
@@ -22,7 +23,7 @@ export interface HcChildHookDeps {
 	readonly request: DaemonRequester;
 	readonly judges: JudgeSessions;
 	readonly timeoutMs: number;
-	readonly analysisEnabled: boolean;
+	readonly hook: HookRunner;
 	readonly permitted: readonly string[] | undefined;
 }
 
@@ -50,21 +51,11 @@ export function hcChildHook(deps: HcChildHookDeps): ChildHookExtension {
 				const current = binding();
 				return { sessionId: current.rootSessionId, agentId: current.sessionId };
 			}, deps.timeoutMs);
-			installStopGate(pi, deps.request, () => {
+			installStopGate(pi, deps.hook, () => {
 				const current = binding();
 				return { sessionId: current.rootSessionId, agentId: current.sessionId };
-			}, deps.timeoutMs, {
-				// The busy-descendant check looks below the stopping child, not
-				// the root: the child itself being busy (agent_before_settle) is
-				// the normal stopping path, never "live work".
-				hasBusyChild: (sessionId) => {
-					const current = binding();
-					if (sessionId === current.rootSessionId) return deps.services.hasBusyDescendant(current.sessionId);
-					return deps.services.hasBusyDescendant(sessionId);
-				},
-				judges: deps.judges,
-				analysisEnabled: deps.analysisEnabled,
-				markStopContinuation: (id) => { const r = deps.services.directory.find(id); if (r) r.turnProfile = "build"; },
+			}, {
+				cwd: () => deps.record.workdir?.path ?? process.cwd(),
 			});
 			// HC child sessions run the host shell tool with HC abort/timeout
 			// envelope semantics.

@@ -90,6 +90,8 @@ export class HcSessionDirectory {
 			time_created: record.time_created,
 			workdir: record.workdir,
 			status: record.status,
+			run: record.run,
+			lastStepAt: record.lastStepAt,
 		}));
 	}
 }
@@ -116,6 +118,8 @@ export function makeRootRecord(root: RootBinding, title: string, timeCreated: nu
 		status: "idle",
 		lastRunMessages: undefined,
 		lastOutcome: undefined,
+		run: undefined,
+		lastStepAt: undefined,
 	};
 }
 
