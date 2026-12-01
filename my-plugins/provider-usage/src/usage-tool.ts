@@ -27,7 +27,7 @@ export function registerUsageTool(
 			"Query remaining quota/usage for providers. Returns one block per provider (name header, indented detail lines), sorted by name. Omit `provider` to query all (recommended); pass a provider id only when a single provider is needed.",
 		promptSnippet: "provider_usage: query provider quota/usage; all providers sorted by name, one block each.",
 		parameters,
-		async execute(_toolCallId, params, _signal, _onUpdate, ctx: ExtensionToolContext) {
+		async execute(_toolCallId, params, signal, _onUpdate, ctx: ExtensionToolContext) {
 			// params.provider is model-controlled text; the UI flag would route output to the no-op sendToAi path.
 			const raw = params.provider?.trim() ? params.provider : "--all";
 			const args = raw
@@ -35,7 +35,11 @@ export function registerUsageTool(
 				.filter((token) => token !== SHOW_TO_AI_FLAG)
 				.join(" ");
 			const lines: string[] = [];
-			await runUsageCommand(args, ctx, createQuery(ctx), undefined, (data) => {
+			// Host abort (Esc) must reach the per-provider fetch; the pipeline exposes only its own 15 s timeout signal.
+			const base = createQuery(ctx);
+			const query: UsageQueryRunner = (selection, route, registry, timeout, readEntries) =>
+				base(selection, route, registry, signal ? AbortSignal.any([timeout, signal]) : timeout, readEntries);
+			await runUsageCommand(args, ctx, query, undefined, (data) => {
 				lines.push(data.text);
 			});
 			return { content: [{ type: "text", text: lines.join("\n") }], details: undefined };

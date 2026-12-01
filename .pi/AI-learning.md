@@ -999,3 +999,9 @@
 - **来源**：给 executeUsageQuery 加 gemini settings reader 时插在 readTeams 之后，relayMisses/readEntries/ccLive 全部错位一位，三个既有测试（relay miss 缓存、cc 两例）连带失败；改到参数表末尾后零测试改动全绿。另确认 provider-usage 测试既非 vitest（node:test 语法被判 no suite）也非裸 node --test（.js→.ts 解析失败），需 resolve-hook loader（/tmp/ts-js-to-ts-loader.mjs，registerHooks 把缺失的 .js 回退解析到 .ts）配 `node --import … --test test/*.test.ts`。
 - **原则**：有默认值/可选的位置参数长函数，新增参数一律追加在末尾，不动中间语义分组（宁可不优雅也不错位既有调用方与测试）。~~本仓库 my-plugins 内 .js 导入 .ts 源的测试，固定用 resolve-hook loader 方式运行。~~ **2026-11-24 修正**：resolve-hook 是绕路，正解是相对导入写 `.ts` 后缀（与 packages/ 的 check:ts-imports 约定一致，pi 的 jiti 加载器两种写法等价），之后 `node --test test/` 裸跑；provider-usage 已迁移（a116f9bde），其余插件照此办理，不再建 loader。
 - **边界**：若未来参数继续膨胀（>10）应整体改为 options 对象并同步全部调用点，届时再付一次性迁移成本。
+
+## 2026-12-01 — provider-usage 的 AI 路径与命令路径是两条独立流程：只给 AI 路径接宿主 abort，命令路径保持无中断语义
+
+- **来源**：AI 调用 `provider_usage` 时 Esc 无效：`usage-tool.ts` 的 `execute` 丢弃宿主 signal，`queryUsageTarget` 的 15s 超时 controller 是唯一到达 `executeUsageQuery` 的 signal，`--all` 串行 N 个 provider 最长 N×15s。修复只在 `usage-tool.ts` 内包装 `createQuery`，用 `AbortSignal.any([timeout, signal])` 合并；用户指明 `/provider-usage` 命令路径是用户手动的另一条流程，不要把 signal 传进去。新增用例 `tool passes the host abort signal through to every provider query`。
+- **原则**：provider-usage 的 abort 语义按路径分离：AI 工具路径必须消费宿主 signal（在 `usage-tool.ts` 包装 runner）；命令路径不接外部 signal，由 `queryUsageTarget` 的 15s 超时兑底。不要为了“统一”把 signal 加进 `runUsageCommand`/`queryUsageTarget` 的位置参数。
+- **边界**：合并 signal 被 Esc 打断时 `queryUsageTarget` 会标成 "query timeout"（它只认自己的 controller）；AI 路径下该文本随 aborted turn 丢弃，不处理。若将来命令路径也要可中断，再单独加参数，仍道加在末尾。

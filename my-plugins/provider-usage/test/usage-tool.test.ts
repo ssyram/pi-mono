@@ -90,3 +90,26 @@ test("tool reports unknown provider names as text", async () => {
 	assert.deepEqual(queried, []);
 	assert.match(result.content[0]?.text ?? "", /\n\nmissing:\n  provider not found$/);
 });
+
+test("tool passes the host abort signal through to every provider query", async () => {
+	const host = new AbortController();
+	const signals: AbortSignal[] = [];
+	let captured: CapturedTool | undefined;
+	registerUsageTool(
+		{
+			registerTool(definition: unknown) {
+				captured = definition as CapturedTool;
+			},
+		},
+		() => (_selection, _route, _registry, signal) => {
+			signals.push(signal);
+			host.abort();
+			return Promise.resolve({ kind: "cancelled" });
+		},
+	);
+	assert.ok(captured);
+
+	await captured.execute("call-4", {}, host.signal, undefined, context());
+	assert.equal(signals.length, 2);
+	assert.ok(signals.every((signal) => signal.aborted));
+});
