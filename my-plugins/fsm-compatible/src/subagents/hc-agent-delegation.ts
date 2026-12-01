@@ -137,16 +137,23 @@ export function classifyHcRunOutcome(
 	return { kind: "completed", text: lastVisibleText(message) };
 }
 
-/** HC AgentDelegation.renderOutput: the synthetic parent notification envelope. */
+/** HC AgentDelegation.renderOutput: the synthetic parent notification
+ * envelope. `run` and `ended` name the run this report closes; both are left
+ * out when the record is missing, rather than guessed. */
 export function renderAgentNotification(input: {
 	sessionId: string;
 	state: "running" | "completed" | "error" | "cancelled";
 	summary?: string;
 	text: string;
+	run?: number;
+	ended?: string;
 }): string {
 	const tag = input.state === "error" || input.state === "cancelled" ? "agent_error" : "agent_result";
+	const run = input.run === undefined || input.ended === undefined
+		? ""
+		: ` run="${input.run}" ended="${escapeMarkup(input.ended)}"`;
 	return [
-		`<agent id="${escapeMarkup(input.sessionId)}" state="${escapeMarkup(input.state)}">`,
+		`<agent id="${escapeMarkup(input.sessionId)}" state="${escapeMarkup(input.state)}"${run}>`,
 		...(input.summary ? [`<summary>${escapeMarkup(input.summary)}</summary>`] : []),
 		`<${tag}>`,
 		escapeMarkup(input.text),

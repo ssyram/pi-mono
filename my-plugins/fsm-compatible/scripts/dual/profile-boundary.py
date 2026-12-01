@@ -38,16 +38,16 @@ def project_agent_list_row(text, call_id):
     # D8: the HC self row's agent_type comes from the host default profile and
     # its title from the host session title; Pi has neither concept.
     lines = text.split('\n')
-    header = 'session_id\tname\tagent_type\trelation\tstatus\ttitle\tworkdir'
+    header = 'session_id\tname\tagent_type\trelation\tstatus\trun\tlast\ttitle\tworkdir'
     if len(lines) < 2 or lines[0] != header:
         return text
     projected = False
     for i, line in enumerate(lines[1:], start=1):
         columns = line.split('\t')
-        if len(columns) == 7 and columns[3] == 'self':
-            record('agent_list self agent_type/title', call_id, [columns[2], columns[5]])
+        if len(columns) == 9 and columns[3] == 'self':
+            record('agent_list self agent_type/title', call_id, [columns[2], columns[7]])
             columns[2] = ''
-            columns[5] = ''
+            columns[7] = ''
             lines[i] = '\t'.join(columns)
             projected = True
     return '\n'.join(lines) if projected else text
@@ -165,160 +165,6 @@ def _flush_observations():
             pass
 
 
-ROSTER_SENTINEL = '<!-- opencode:subagents -->'
-
-
-def _message_text(message):
-    content = message.get('content')
-    if isinstance(content, str):
-        return content, None
-    if isinstance(content, list):
-        # Parts are already type-stripped by _strip_part_types; any dict with
-        # a text field is a text part in the engine's view.
-        return '\n'.join(part.get('text', '') for part in content
-                          if isinstance(part, dict) and isinstance(part.get('text'), str)), content
-    return '', content
-
-
-def _roster_key(body):
-    import hashlib
-    return hashlib.sha256(body.encode('utf-8')).hexdigest()[:24]
-
-
-def _apply_agent_roster(plot, run, request):
-    """HC SessionReminders.applyAgentRoster parity, composed at request time.
-
-    Runs per model request: when the last user message has no assistant after
-    it, name the session's direct children (running rows, else a none-(N idle)
-    summary), deduplicated against the most recent roster block in the
-    transcript.
-    """
-    import urllib.request
-    port = os.environ.get('PLOT_HC_PORT')
-    if not port:
-        return
-    try:
-        top = request.get('request', {})
-        messages = top.get('context', {}).get('messages', [])
-    except Exception:
-        return
-    ledger_path = run / 'roster-ledger.json'
-    try:
-        ledger = json.loads(ledger_path.read_text()) if ledger_path.exists() else {}
-    except Exception:
-        ledger = {}
-    for message in messages:
-        if message.get('role') != 'user':
-            continue
-        body, content = _message_text(message)
-        if ROSTER_SENTINEL in body or '[Agent message from' not in body:
-            continue
-        entry = ledger.get(_roster_key(body))
-        if entry is None:
-            continue
-        message['content'] = [{'text': body}, {'text': entry}]
-    last_user = None
-    for index, message in enumerate(messages):
-        if message.get('role') == 'user':
-            last_user = index
-    if last_user is None:
-        return
-    if any(message.get('role') == 'assistant' for message in messages[last_user + 1:]):
-        return
-    try:
-        with urllib.request.urlopen(f'http://127.0.0.1:{port}/session/status', timeout=5) as reply:
-            statuses = json.loads(reply.read())
-        with urllib.request.urlopen(f'http://127.0.0.1:{port}/__tree', timeout=5) as reply:
-            tree = json.loads(reply.read())
-    except Exception:
-        return
-    try:
-        from plot_engine import route_actor
-        actor = route_actor(messages, plot)
-    except Exception as exc:
-        (run / 'roster-debug.log').open('a').write(f'route-fail {exc}\n')
-        return
-    state_path = run / 'state.json'
-    if not state_path.exists():
-        return
-    try:
-        bindings = json.loads(state_path.read_text()).get('bindings', {})
-    except Exception:
-        return
-    sid = bindings.get('session.' + actor)
-    if not sid:
-        (run / 'roster-debug.log').open('a').write(f'no-sid actor={actor} bindings={sorted(bindings)}\n')
-        return
-    children = [row for row in tree if row.get('parentID') == sid]
-    if not children:
-        return
-    request_text = json.dumps(messages, ensure_ascii=False)
-    # HC's session stays "busy" until its settle pipeline (incl. the
-    # completion notice) has run: a child counts live until its notice is
-    # visibly consumed in this transcript.
-    def child_live(row):
-        if f'<agent id="{row["id"]}" state="completed">' in request_text:
-            return False
-        if f'<agent id="{row["id"]}" state="error">' in request_text:
-            return False
-        # A cancelled child emits no notice to its parent: the facade's
-        # session status is the fallback truth (busy/retry = running).
-        return statuses.get(row['id'], {}).get('type') in ('busy', 'retry')
-    live = [row for row in children if child_live(row)]
-    live.sort(key=lambda row: (row.get('time') or {}).get('created') or 0, reverse=True)
-    shown = live[:10]
-    rows = [f"  {row['id']}  {row.get('name') or ''}  — {row.get('title') or ''}" for row in shown]
-    created = {row['id']: (row.get('time') or {}).get('created') or 0 for row in children}
-    live.sort(key=lambda row: created.get(row['id'], 0), reverse=True)
-    text = ROSTER_SENTINEL + '\n' + (
-        f'Your subagents working right now: none ({len(children) - len(live)} idle).'
-        if not shown else 'Your subagents working right now:')
-    for row in rows:
-        text += '\n' + row
-    if len(live) > 10:
-        text += f'\n  {len(live) - 10} more are running.'
-    body_text = text.split(ROSTER_SENTINEL + '\n', 1)[1]
-    previous = ''
-    for message in messages:
-        body, _ = _message_text(message)
-        if ROSTER_SENTINEL + '\n' in body:
-            previous = body.split(ROSTER_SENTINEL + '\n', 1)[1]
-    if not previous and ledger:
-        # The most recent applied roster may live only in the ledger when the
-        # carrying message's parts did not survive onto this wire copy.
-        previous = next(reversed(list(ledger.values())))
-    if previous == body_text:
-        return
-    message = messages[last_user]
-    body, content = _message_text(message)
-    base = body.split('\n' + ROSTER_SENTINEL, 1)[0] if ROSTER_SENTINEL in body else body
-    if not base.strip():
-        # An empty base means the message never carried inbox text here —
-        # leave the wire content untouched rather than fabricating a part.
-        return
-    if not shown:
-        # The none-(N idle) variant belongs to idle-wake deliveries, which
-        # production already composes inline; HC's mid-turn agent messages
-        # never carry it alone (the imminent completion notice becomes the
-        # roster target instead).
-        return
-    parts = [{'text': base}, {'text': text}]
-    message['content'] = parts if isinstance(content, list) else parts
-    ledger_path = run / 'roster-ledger.json'
-    try:
-        ledger = json.loads(ledger_path.read_text()) if ledger_path.exists() else {}
-    except Exception:
-        ledger = {}
-    ledger[_roster_key(base)] = text
-    ledger_path.write_text(json.dumps(ledger, ensure_ascii=False))
-    try:
-        _users = [(ROSTER_SENTINEL in (_message_text(m)[0]), _message_text(m)[0][:50]) for m in messages if m.get('role') == 'user']
-        (run / 'ledger-write.log').open('a').write(
-            f'key={_roster_key(base)} base={base[:60]!r} prev={previous!r} new={body_text[:60]!r}\nusers={_users}\n')
-    except Exception:
-        pass
-
-
 def join_root(*parts):
     from pathlib import Path as _P
     return str(_P(*parts)) if len(parts) > 1 else parts[0]
@@ -423,12 +269,35 @@ def _check_tool_definitions(plot, run, mode, request, state):
     if not raw_dir.exists():
         return
     state.setdefault('toolsConsumed', [])
-    # Pair each request with the first unconsumed snapshot; concurrent
-    # actors interleave, but each snapshot is consumed exactly once and the
-    # engine settles requests in arrival order.
+    # Pair each request with the first unconsumed snapshot whose declared
+    # surface matches this actor's spec (count + required names). Plain FIFO
+    # mispaired when a judge session's request interleaved the root's under
+    # load; the per-actor surface is deterministic, so match on it.
     unconsumed = [p2 for p2 in sorted(raw_dir.glob('*.json')) if p2.name not in state['toolsConsumed']]
-    path = unconsumed[0] if unconsumed else None
+    path = None
+    wanted = sorted(set(spec.get('required', []))) or None
+    wanted_count = spec.get('count')
+    def candidate_names(candidate):
+        # The proxy's snapshot write is unawaited: a file can be visible but
+        # still empty. An unreadable candidate is not this request's yet.
+        try:
+            return sorted(t2.get('function', {}).get('name', '') for t2 in json.loads(candidate.read_text())['tools'])
+        except (OSError, ValueError, KeyError, TypeError):
+            return None
+
+    for candidate in unconsumed:
+        names = candidate_names(candidate)
+        if names is None:
+            continue
+        if wanted_count is not None and len(names) != wanted_count:
+            continue
+        if wanted is not None and any(name not in names for name in wanted):
+            continue
+        path = candidate
+        break
     if path is None:
+        # Nothing matches this actor's declared surface yet: skip rather than
+        # mispair — the per-actor snapshot always arrives with the request.
         return
     state.setdefault('actorSnapshots', {}).setdefault(actor, []).append(path.name)
     state['toolsConsumed'].append(path.name)
@@ -485,10 +354,6 @@ def _process_inner(plot, run, mode, request, **kwargs):
         return {'error': {'status': 499, 'code': 'cancelled_artifact',
                           'message': 'post-cancel model artifact suppressed'}}
     _strip_part_types(request)
-    try:
-        _apply_agent_roster(plot, run, request)
-    except Exception:
-        pass
     _flush_observations()
     _tc_state_path = run / 'tools-consumed.json'
     try:

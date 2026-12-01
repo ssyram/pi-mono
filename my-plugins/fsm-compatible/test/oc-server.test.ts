@@ -99,3 +99,25 @@ test("unavailable facts surface as 503 and oversized bodies are rejected before 
 	assert.equal((await harness.get("/session/status")).status, 503);
 	assert.equal((await harness.post("/session/root/prompt_async", "x".repeat(1024 * 1024 + 10))).status, 413);
 });
+
+test("status route forwards the ?directory query to the statuses handler", async (t) => {
+	const seen: (string | undefined)[] = [];
+	const harness = await withServer({ statuses: (directory?: string) => { seen.push(directory); return { root: { type: "busy" } }; } });
+	t.after(() => harness.close());
+	assert.deepEqual(await (await harness.get("/session/status?directory=%2Fwork%2Fa%20b%26c")).json(), { root: { type: "busy" } });
+	assert.deepEqual(await (await harness.get("/session/status")).json(), { root: { type: "busy" } });
+	assert.deepEqual(seen, ["/work/a b&c", undefined]);
+});
+
+test("prompt_async accepts the FSM 0.12 watcher body (agent/model/variant + metadata part) with strict 204", async (t) => {
+	const harness = await withServer();
+	t.after(() => harness.close());
+	const reply = await harness.post("/session/root/prompt_async", JSON.stringify({
+		agent: "build",
+		model: { providerID: "volce", modelID: "glm-5.3" },
+		variant: "high",
+		parts: [{ type: "text", text: "⚠️ FSM watchdog：提醒，不会阻止你。", metadata: { kind: "fsm_watch_advisory", v: 1 } }],
+	}));
+	assert.equal(reply.status, 204);
+	assert.equal(await reply.text(), "");
+});

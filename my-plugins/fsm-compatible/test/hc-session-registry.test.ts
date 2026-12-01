@@ -59,7 +59,13 @@ test("agent_send reaches foreign sids through the registry and refuses unknown o
 	const server = createServer((request, response) => {
 		let body = "";
 		request.on("data", (chunk) => { body += String(chunk); });
-		request.on("end", () => { delivered.push(body); response.writeHead(200, { "content-type": "application/json" }); response.end('{"ok":true}'); });
+		request.on("end", () => {
+			// The cross-tree state probes (/session, /session/status) also land
+			// here; only message deliveries count.
+			if (body.includes("[Agent message")) delivered.push(body);
+			response.writeHead(200, { "content-type": "application/json" });
+			response.end('{"ok":true}');
+		});
 	});
 	await new Promise<void>((resolve) => server.listen(0, "127.0.0.1", resolve));
 	t.after(() => { server.close(); });
@@ -76,7 +82,7 @@ test("agent_send reaches foreign sids through the registry and refuses unknown o
 		},
 		crossTree: registry,
 	} as unknown as HcAgentRuntimeServices;
-	assert.deepEqual(await sendHcAgent(services, { caller: "ses_local", target: "ses_foreign1", message: "cross" }), { resolved: "ses_foreign1" });
+	assert.equal((await sendHcAgent(services, { caller: "ses_local", target: "ses_foreign1", message: "cross" })).resolved, "ses_foreign1");
 	assert.equal(delivered.length, 1);
 	assert.ok(delivered[0]!.includes("[Agent message from origin (explore, ses_local)]"));
 	await assert.rejects(sendHcAgent(services, { caller: "ses_local", target: "ses_nobody", message: "x" }),

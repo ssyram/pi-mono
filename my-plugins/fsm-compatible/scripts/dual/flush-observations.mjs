@@ -259,9 +259,11 @@ for (const { source, lines, calls } of scanned) {
 			seen.userMsgIds[key] = true;
 			const mid = `msg_${rid()}`;
 			facadeIds.add(mid);
+			// HC durable parts carry the notification facts (kind/summary/sender)
+			// as part metadata; the plugin records them on the sidecar entry.
 			facadeMessages.push({ id: mid, info: { id: mid, sessionID: source.sid, role: "user",
 				providerID: null, modelID: null, agent: null, time: { created: entry.ts ?? Date.now() } },
-				parts: [{ type: "text", text }] });
+				parts: [{ type: "text", text, ...(entry.meta ? { metadata: entry.meta } : {}) }] });
 		}
 	}
 	facadeIds = new Set(facadeMessages.map((m) => m.id));
@@ -442,7 +444,9 @@ for (const line of fresh) {
 		// HC allow verdicts: wait_for_async_work carries no count; human
 		// intervention's allow does. Blocks always carry the anti-spiral count.
 		const withCount = e.decision === "block" || e.action === "human_intervention";
-		const verdict = { decision: e.decision, reason: e.reason, ...(withCount && e.no_progress_count !== undefined ? { no_progress_count: e.no_progress_count } : {}) };
+		// use-fsm 0.12 unified envelope (H7): both verdict kinds carry the judge's
+		// bare reason as reason_body alongside the envelope text.
+		const verdict = { decision: e.decision, reason: e.reason, reason_body: e.reason_body, ...(withCount && e.no_progress_count !== undefined ? { no_progress_count: e.no_progress_count } : {}) };
 		const stdoutText = JSON.stringify(verdict, Object.keys(verdict).sort()) + "\n";
 		await writeFile(`${prefix}.argv`, [e.agent ?? "stop", "--emit", "json", "--agent-cli", "opencode"].join("\n") + "\n");
 		await writeFile(`${prefix}.input.json`, JSON.stringify({ session_id: e.session_id, agent_id: e.agent_id,

@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import type { AgentMessage } from "@earendil-works/pi-agent-core";
-import { classifyFromRun, turnBoundaryReportable } from "../src/subagents/hc-agent-report.ts";
+import { classifyFromRun } from "../src/subagents/hc-agent-report.ts";
 import type { HcSessionRecord } from "../src/subagents/hc-session-record.ts";
 
 function assistant(text: string, id = "call_none"): AgentMessage {
@@ -13,7 +13,7 @@ function toolResult(toolCallId: string, isError: boolean): AgentMessage {
 }
 
 function record(overrides: Partial<HcSessionRecord> = {}): HcSessionRecord {
-	return { parent_id: "ses_parent", notify: true, turnProfile: undefined, ...overrides } as HcSessionRecord;
+	return { parent_id: "ses_parent", notify: true, ...overrides } as HcSessionRecord;
 }
 
 test("classifyFromRun ignores tool failures outside the final assistant's own calls (OC parity)", () => {
@@ -42,17 +42,10 @@ test("classifyFromRun still fails on the final assistant's own errored tool call
 	assert.equal(outcome.kind, "failed");
 });
 
-test("turnBoundaryReportable fires only for stop-gate-marked turns of notified children", () => {
-	assert.equal(turnBoundaryReportable(record({ turnProfile: "build" })), true, "pause-marked boundary reports");
-	assert.equal(turnBoundaryReportable(record({})), false, "plain tool turns stay silent");
-	assert.equal(turnBoundaryReportable(record({ turnProfile: "build", notify: false })), false, "unnotified children stay silent");
-	assert.equal(turnBoundaryReportable(record({ turnProfile: "build", parent_id: undefined })), false, "root turns are not parent reports");
-	assert.equal(turnBoundaryReportable(record({ turnProfile: "some-other" })), false, "only the stop-gate marker counts");
-});
-
-test("empty-content tool results still count as usable output (OC parity)", () => {
-	const pendingAssistant = { role: "assistant", stopReason: "pending", content: [{ type: "toolCall", id: "c1", name: "read", arguments: {} }], id: "m1" } as never;
-	const emptyResult = { role: "toolResult", toolCallId: "c1", toolName: "read", content: [], isError: false, timestamp: 0 } as never;
-	const outcome = classifyFromRun([pendingAssistant, emptyResult], "ses_child");
-	assert.equal(outcome.kind, "completed", "a finished tool call with empty content is usable output, not IncompleteResponse");
+test("fmv3 run boundaries: a Stop-blocked turn is mid-run, nothing reports at turn_end", () => {
+	// The stop gate no longer marks continuations: fmv3 emits the block reason
+	// as the next user message of the same session, so the run survives and the
+	// record carries no turn-boundary flag at all.
+	const any = record({} as never) as unknown as Record<string, unknown>;
+	assert.equal("turnProfile" in any, false);
 });

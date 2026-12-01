@@ -2,7 +2,7 @@ import { protocolSessionId } from "../src/binding/create-root-binding.ts";
 import assert from "node:assert/strict";
 import { mkdtemp, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
-import { join } from "node:path";
+import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import test from "node:test";
 import { registerFauxProvider, streamSimple } from "@earendil-works/pi-ai/compat";
@@ -71,8 +71,8 @@ test("root assembly prepares every resource, serves the bridge, projects tools a
 	const faux = registerFauxProvider({ models: [{ id: "faux-1" }] });
 	const work = await mkdtemp(join(tmpdir(), "fsm-assembly-"));
 	const dataDir = await mkdtemp(join(tmpdir(), "fsm-assembly-data-"));
-	const scope = await mkdtemp(join(tmpdir(), "fsm-assembly-coord-"));
-	t.after(async () => { await rm(work, { recursive: true, force: true }); await rm(dataDir, { recursive: true, force: true }); await rm(scope, { recursive: true, force: true }); });
+	const scope = join(await mkdtemp(join(tmpdir(), "fsm-assembly-coord-")), "coord");
+	t.after(async () => { await rm(work, { recursive: true, force: true }); await rm(dataDir, { recursive: true, force: true }); await rm(dirname(scope), { recursive: true, force: true }); });
 	const manager = SessionManager.inMemory(work, { id: "assembly-root" });
 	const ctx = { sessionManager: manager, isIdle: () => true, ui: { notify: () => {}, setWidget: () => {}, onTerminalInput: () => () => {},
 		custom: async () => undefined, getEditorText: () => "" },
@@ -81,7 +81,7 @@ test("root assembly prepares every resource, serves the bridge, projects tools a
 	const config: FsmCompatibleConfig = {
 		dataDir, clientCommand: process.execPath,
 		clientArgs: [fileURLToPath(new URL("./fixtures/fake-mcp.mjs", import.meta.url)), "normal"],
-		cwd: work, capacity: 4, timeoutMs: 15000, scope,
+		cwd: work, capacity: 4, timeoutMs: 15000, scope, hookCommand: "/nonexistent/mcp-server-fsm-hook",
 		modelSource: { model: faux.getModel(), getApiKey: () => "faux-key", streamFn: streamSimple },
 		env: { ...process.env, FSM_DATA_DIR: dataDir },
 	};
@@ -93,10 +93,10 @@ test("root assembly prepares every resource, serves the bridge, projects tools a
 	t.after(async () => { if (handle.ready()) await handle.close(Date.now() + 5000); });
 	assert.ok(handle.ready());
 	assert.ok(handle.bridgeUrl.startsWith("http://127.0.0.1:"));
-	for (const name of ["agent", "agent_list", "agent_send", "agent_stop"]) {
+	for (const name of ["agent", "agent_list", "agent_status", "agent_send", "agent_stop"]) {
 		assert.ok(tools.has(name), `HC tool ${name} registered`);
 	}
-	for (const retired of ["Agent", "task", "subagent", "agent_status"]) {
+	for (const retired of ["Agent", "task", "subagent"]) {
 		assert.ok(!tools.has(retired), `retired alias ${retired} must not be registered`);
 	}
 	assert.ok(tools.has("fsm_fsm_get_state"), "FSM tool registered");
@@ -127,15 +127,15 @@ test("assembly failure unwinds gates, launch scope, bridge and channel with zero
 	const faux = registerFauxProvider({ models: [{ id: "faux-1" }] });
 	const work = await mkdtemp(join(tmpdir(), "fsm-assembly-fail-"));
 	const dataDir = await mkdtemp(join(tmpdir(), "fsm-assembly-fail-data-"));
-	const scope = await mkdtemp(join(tmpdir(), "fsm-assembly-fail-coord-"));
-	t.after(async () => { await rm(work, { recursive: true, force: true }); await rm(dataDir, { recursive: true, force: true }); await rm(scope, { recursive: true, force: true }); });
+	const scope = join(await mkdtemp(join(tmpdir(), "fsm-assembly-fail-coord-")), "coord");
+	t.after(async () => { await rm(work, { recursive: true, force: true }); await rm(dataDir, { recursive: true, force: true }); await rm(dirname(scope), { recursive: true, force: true }); });
 	const manager = SessionManager.inMemory(work, { id: "assembly-fail" });
 	const ctx = { sessionManager: manager, isIdle: () => true, ui: { notify: () => {} }, cwd: work, hasUI: true } as unknown as ExtensionContext;
 	const { pi, tools, handlers } = fakePi(manager);
 	const config: FsmCompatibleConfig = {
 		dataDir, clientCommand: process.execPath,
 		clientArgs: [fileURLToPath(new URL("./fixtures/fake-mcp.mjs", import.meta.url)), "normal"],
-		cwd: work, capacity: 2, timeoutMs: 1000, scope,
+		cwd: work, capacity: 2, timeoutMs: 1000, scope, hookCommand: "/nonexistent/mcp-server-fsm-hook",
 		modelSource: { model: faux.getModel(), getApiKey: () => "faux-key", streamFn: streamSimple },
 		env: { ...process.env, FSM_DATA_DIR: dataDir },
 		daemonRequester: () => (async (): Promise<DaemonReply> => ({ status: 200, body: CAPABILITIES })),

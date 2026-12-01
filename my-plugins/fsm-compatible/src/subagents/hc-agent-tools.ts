@@ -2,55 +2,16 @@ import type { ExtensionAPI, ExtensionToolContext } from "@earendil-works/pi-codi
 import { Type } from "typebox";
 import { HcAgentDomainError } from "./hc-agent-errors.ts";
 import { hcAgentDescriptionLines } from "./hc-agent-definitions.ts";
-import { agentNeighborhood } from "./hc-agent-tree.ts";
-import { formatAgentAccepted, formatAgentList, formatAgentStarted, formatAgentStopped } from "./hc-agent-output.ts";
+import { AGENT_DESCRIPTION, LIST_DESCRIPTION, SEND_DESCRIPTION, STATUS_DESCRIPTION, STOP_DESCRIPTION } from "./hc-agent-descriptions.ts";
+import { agentNeighborhood, resolveAgentTarget } from "./hc-agent-tree.ts";
+import { formatAgentList, formatAgentSent, formatAgentStarted, formatAgentStatus, formatAgentStopped, type HcListFilters } from "./hc-agent-output.ts";
 import { availableAgentTools } from "./hc-agent-toolset.ts";
-import type { HcAgentToolName } from "./hc-agent-types.ts";
-import type { HcAgentModel, HcToolOutput } from "./hc-agent-types.ts";
+import type { HcAgentToolName, HcToolOutput } from "./hc-agent-types.ts";
+import type { HcAgentModel } from "./hc-agent-types.ts";
 import { createHcAgent } from "./hc-agent-create.ts";
 import { sendHcAgent } from "./hc-agent-send.ts";
 import { stopHcAgent } from "./hc-agent-stop.ts";
 import type { HcAgentRuntimeServices } from "./hc-agent-services.ts";
-
-const AGENT_DESCRIPTION = [
-	"- Starts a subagent: a session of its own that runs the task you give it",
-	"- The session outlives the run. When the run ends the subagent is idle, with its context and working directory kept",
-	"- agent_send talks to it — more work, a correction, a question. While it is idle the message starts its next run; while it is busy it reads the message at its next step, inside the run it is in. This is also how an old one is woken, whether it went idle, was stopped, or was cut off mid-work: it picks up where it left off",
-	"- agent_stop stops its current run and those of its descendants. The session stays, and agent_send resumes it",
-	"- Always asynchronous: this returns once the subagent has started. Every run ends with a report to you as a message in your conversation; there is nothing to poll",
-	"- Several can run at the same time",
-	"- When `cwd` is omitted a new working directory is created and the subagent is told to use it, which keeps parallel edits apart. This is a convention, not a sandbox: a shared `cwd`, or an absolute path into the rest of the project, can still collide",
-	"- To continue work in an existing directory or worktree, pass it as `cwd`. Naming it only in the prompt is not enough: a fresh directory is created regardless and the Agent is told to use that one, so the two instructions conflict",
-	"- The returned `session_id` always works as a target for agent_send and agent_stop",
-	"- `name` is optional and shorter to use, but is not guaranteed unique; if two subagents share one, that name is refused and you must use the session_id",
-	"- Nesting is bounded: a subagent deep enough in the tree is not offered this tool at all",
-].join("\n");
-
-const LIST_DESCRIPTION = [
-	"- Lists the agents you can address: yourself, your parent, your direct children and your siblings",
-	"- Does not list grandchildren, or agents belonging to an unrelated conversation",
-	"- Every row carries a session_id, which always works as a target; a row may also carry a name, which is shorter but only unique by convention — when two rows share one, use the session_id",
-	"- Status is `running` or `idle`, read at this instant. `idle` is a subagent between runs: it keeps its session, context and directory, and a message to it starts its next run; a message to a `running` one is read at its next step. It is a snapshot, not a promise: one shown as running may finish immediately after",
-	"- Status never says how an agent finished; that arrives as a message",
-].join("\n");
-
-const SEND_DESCRIPTION = [
-	"- Sends a message to another agent: more work, a correction, a question. A subagent that went idle, was stopped, or was cut off mid-work picks it up with its context intact and resumes where it left off — this is how an old one is woken; a busy one reads it at its next step, inside the run it is in",
-	"- This is a message, not a call: it does not wait for anything",
-	"- Your own subagent reports to you automatically when its run ends. To hear from it before that, ask it in the message to send one",
-	"- Your parent, your siblings and anyone else do not reply automatically. If you need an answer, ask for it in the message; it arrives, if at all, as a message they send",
-	"- What comes back means the message was accepted for delivery — not that it was processed, and not that an answer is coming",
-	"- Reaches your parent, children and siblings by name or session_id, and any agent at all by session_id",
-	"- The recipient acts under its own permissions: this is not a way to have work done that you are not allowed to do yourself",
-	"- Your identity is attached automatically and cannot be set from here",
-].join("\n");
-
-const STOP_DESCRIPTION = [
-	"- Stops the current run of an agent you launched, and the runs of everything it launched in turn",
-	"- Only your own direct children can be named as the target; the cascade to their descendants follows automatically",
-	"- Nothing is deleted. The session and its history survive, so a stopped agent can be picked up again with agent_send",
-	"- The result says which agents a stop was performed on. That is not a claim that each was busy — stopping an idle one is harmless, reported the same way, and repeating the call is safe",
-].join("\n");
 
 export interface HcAgentToolsOptions {
 	readonly services: HcAgentRuntimeServices;
@@ -90,7 +51,7 @@ function callerId(ctx: ExtensionToolContext, services: HcAgentRuntimeServices): 
 	return services.directory.protocolIdOf(hostId) ?? hostId;
 }
 
-/** The four HC model tools with their native schemas, descriptions, receipts, and domain errors. */
+/** The HC model tools with their native schemas, descriptions, receipts, and domain errors. */
 export function registerHcAgentTools(pi: ExtensionAPI, options: HcAgentToolsOptions): () => void {
 	const services = options.services;
 	let live = true;
@@ -136,14 +97,48 @@ export function registerHcAgentTools(pi: ExtensionAPI, options: HcAgentToolsOpti
 			name: "agent_list",
 			label: "agent_list",
 			description: LIST_DESCRIPTION,
-			parameters: Type.Object({}),
-			async execute(_id, _input, _signal, _update, ctx) {
+			parameters: Type.Object({
+				status: Type.Optional(Type.Union([Type.Literal("running"), Type.Literal("idle")], { description: "Only agents in this state" })),
+				relation: Type.Optional(Type.Union([Type.Literal("self"), Type.Literal("parent"), Type.Literal("child"), Type.Literal("sibling")], { description: "Only agents in this relation to you" })),
+				query: Type.Optional(Type.String({ description: "Only agents whose name or title contains this text, case-insensitively; the agent type is not searched" })),
+				limit: Type.Optional(Type.Integer({ minimum: 1, description: "At most this many rows; 50 when omitted" })),
+			}),
+			async execute(_id, input, _signal, _update, ctx) {
 				guard();
 				return executeHcTool("agents", async () => {
 					const caller = callerId(ctx, services);
 					const members = agentNeighborhood(caller, services.directory.toAgentSessions())
-						.map((member) => member.relation === "self" ? { ...member, status: "running" as const } : member);
-					return formatAgentList(members);
+					.map((member) => member.relation === "self" ? { ...member, status: "running" as const } : member);
+					const filters: HcListFilters = {
+						...(input.status ? { status: input.status } : {}),
+						...(input.relation ? { relation: input.relation } : {}),
+						...(input.query !== undefined && input.query !== "" ? { query: input.query } : {}),
+						...(typeof input.limit === "number" ? { limit: input.limit } : {}),
+					};
+					return formatAgentList(members, filters);
+				});
+			},
+		});
+	}
+	if (active.has("agent_status")) {
+		pi.registerTool({
+			name: "agent_status",
+			label: "agent_status",
+			description: STATUS_DESCRIPTION,
+			parameters: Type.Object({
+				target: Type.String({ description: "The session_id of the Agent, or the name of one of your neighbours" }),
+			}),
+			async execute(_id, input, _signal, _update, ctx) {
+				guard();
+				return executeHcTool(input.target, async () => {
+					const caller = callerId(ctx, services);
+					const resolved = resolveAgentTarget({ caller, value: input.target, scope: "neighbor", sessions: services.directory.toAgentSessions() });
+					const member = agentNeighborhood(caller, services.directory.toAgentSessions())
+					.find((item) => item.session_id === resolved);
+					if (!member) {
+						throw new HcAgentDomainError("NotANeighbour", `${resolved} is not one of your neighbours; only yourself, your parent, your direct children and your siblings can be looked up.`);
+					}
+					return formatAgentStatus(input.target, member, caller);
 				});
 			},
 		});
@@ -162,10 +157,10 @@ export function registerHcAgentTools(pi: ExtensionAPI, options: HcAgentToolsOpti
 				signal?.throwIfAborted();
 				return executeHcTool(input.target, async () => {
 					const accepted = await sendHcAgent(services, { caller: callerId(ctx, services), target: input.target, message: input.message }).catch((error) => {
-					if (process.env.FSM_DUAL_DEBUG) console.error("[hc-send-failed]", input.target, error instanceof Error ? error.stack : error);
-					throw error;
-				});
-					return formatAgentAccepted(input.target, accepted.resolved);
+						if (process.env.FSM_DUAL_DEBUG) console.error("[hc-send-failed]", input.target, error instanceof Error ? error.stack : error);
+						throw error;
+					});
+					return formatAgentSent(input.target, accepted.resolved, accepted.state);
 				});
 			},
 		});

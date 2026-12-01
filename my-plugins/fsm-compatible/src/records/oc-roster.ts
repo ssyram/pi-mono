@@ -3,18 +3,28 @@ import type { RecordStore } from "./record-store.ts";
 import { normalizeIsoTimestamp } from "./record-time.ts";
 import type { ExecutionRecord } from "./session-record.ts";
 
+export interface OcSessionModel {
+	readonly id: string;
+	readonly providerID: string;
+	/** Stored form: "default" means no explicit variant was chosen (OC setAgentModel). */
+	readonly variant?: string;
+}
 export interface OcSession {
 	readonly id: string;
 	readonly parentID?: string | null;
 	readonly title: string;
+	/** OC instance directory of the serving host (fmv3 SessionList row field). */
+	readonly directory?: string;
 	readonly agent?: string;
 	readonly name?: string;
+	/** OC Session.Info.model; absent until a model is known (created before any prompt). */
+	readonly model?: OcSessionModel;
 	readonly time: { readonly created: number; readonly updated: number };
 }
 export type OcStatusType = "busy" | "retry" | "idle";
 export interface OcStatus { readonly type: OcStatusType }
 
-function sessionOf(record: ExecutionRecord, rootHostId: string, rootProtocolId: string): OcSession {
+function sessionOf(record: ExecutionRecord, rootHostId: string, rootProtocolId: string, directory: string | undefined): OcSession {
 	// Step P1: created comes from the real persisted header when it exists.
 	const created = record.header ? normalizeIsoTimestamp(record.header.timestamp) : record.updatedAt;
 	const id = record.sessionId === rootHostId ? rootProtocolId : record.sessionId;
@@ -23,7 +33,7 @@ function sessionOf(record: ExecutionRecord, rootHostId: string, rootProtocolId: 
 	// default profile, children carry their spawn type (agentId holds it).
 	// A root session omits parentID entirely — HC distinguishes absent from
 	// null on this wire.
-	return { id, ...(parentID === null ? {} : { parentID }), title: record.title,
+	return { id, ...(parentID === null ? {} : { parentID }), title: record.title, ...(directory ? { directory } : {}),
 		agent: record.sessionId === rootHostId ? "build" : (record.agentName ?? record.agentId),
 		...(record.agentDisplayName ? { name: record.agentDisplayName } : {}),
 		time: { created, updated: record.updatedAt } };
@@ -36,7 +46,8 @@ function lifecycleStatus(lifecycle: ExecutionRecord["lifecycle"]): OcStatusType 
 	throw new RuntimeError("not-ready");
 }
 
-export function projectOcRoster(store: RecordStore): readonly OcSession[] {
+/** `directory` is the host instance directory every OC row carries; FSM Evidence scopes status by it. */
+export function projectOcRoster(store: RecordStore, directory?: string): readonly OcSession[] {
 	const sessions: OcSession[] = [];
 	const seen = new Set<string>();
 	const queue: string[] = [store.rootId];
@@ -45,7 +56,7 @@ export function projectOcRoster(store: RecordStore): readonly OcSession[] {
 		if (!current || seen.has(current)) throw new RuntimeError("protocol-invalid");
 		seen.add(current);
 		const record = store.getExecution(current);
-		if (record) sessions.push(sessionOf(record, store.rootId, store.rootProtocolId));
+		if (record) sessions.push(sessionOf(record, store.rootId, store.rootProtocolId, directory));
 		// Children record the root's protocol sid as parent, while the BFS
 		// starts at the host root id: match both spellings at the root layer.
 		const children = [...store.executionChildren(current), ...(current === store.rootId ? store.executionChildren(store.rootProtocolId) : [])]
@@ -54,7 +65,7 @@ export function projectOcRoster(store: RecordStore): readonly OcSession[] {
 		queue.push(...children);
 	}
 	for (const judge of store.listJudges()) {
-		sessions.push({ id: judge.sessionId, parentID: null, title: judge.title,
+		sessions.push({ id: judge.sessionId, parentID: null, title: judge.title, ...(directory ? { directory } : {}),
 			time: { created: judge.createdAt, updated: judge.updatedAt } });
 	}
 	return sessions;

@@ -6,7 +6,7 @@ import { serveNativeFsmStream } from "./native-fsm-stream.ts";
 
 export interface OcHandlers {
 	roster(): unknown;
-	statuses(): unknown;
+	statuses(directory?: string): unknown;
 	session(id: string): unknown;
 	children(id: string): readonly unknown[];
 	messages(id: string): readonly unknown[];
@@ -106,7 +106,7 @@ export class OcServer {
 			const route = parseOcRoute(request.method ?? "", url.pathname);
 			const body = request.method === "POST" ? await this.readBody(request) : undefined;
 			if (route.kind === "roster") return finish(200, this.handlers.roster());
-			if (route.kind === "status") return finish(200, this.handlers.statuses());
+			if (route.kind === "status") return finish(200, this.handlers.statuses(url.searchParams.get("directory") ?? undefined));
 			if (route.kind === "create-session") return finish(200, await this.handlers.createSession(body));
 			if (route.leaf === "meta") return finish(200, this.handlers.session(route.id));
 			if (route.leaf === "children") return finish(200, this.handlers.children(route.id));
