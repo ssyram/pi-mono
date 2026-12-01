@@ -4,7 +4,7 @@
  * process inherits this process's environment, so it reaches Anthropic
  * through whatever proxy the environment provides.
  */
-import { spawn } from "node:child_process";
+import { runUsagePanel } from "./run-usage-panel.ts";
 import type { QueryResult } from "./usage-contract.ts";
 
 export interface ClaudeUsageWindow {
@@ -46,34 +46,6 @@ export function formatClaudeUsageWindows(windows: ClaudeUsageWindow[]): { text: 
 		text: parts.join("\n"),
 		compact: (primary.length > 0 ? primary : windows).map((window) => `${window.percent}%(${window.label})`).join(" "),
 	};
-}
-
-function runUsagePanel(command: string, timeoutMs: number, signal: AbortSignal | undefined): Promise<string> {
-	return new Promise((resolve, reject) => {
-		const child = spawn(command, ["-p", "/usage"], {
-			env: process.env,
-			stdio: ["ignore", "pipe", "pipe"],
-			signal,
-		});
-		let stdout = "";
-		const timer = setTimeout(() => {
-			child.kill();
-			reject(new Error(`claude -p /usage timed out after ${timeoutMs}ms`));
-		}, timeoutMs);
-		timer.unref();
-		child.stdout.on("data", (chunk) => {
-			stdout += chunk;
-		});
-		child.on("error", (error) => {
-			clearTimeout(timer);
-			reject(error);
-		});
-		child.on("close", (code) => {
-			clearTimeout(timer);
-			if (code === 0) resolve(stdout);
-			else reject(new Error(`claude -p /usage exited with code ${code}`));
-		});
-	});
 }
 
 /** Query live subscription windows. Returns undefined when unavailable so the
