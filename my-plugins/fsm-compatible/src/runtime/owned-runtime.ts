@@ -125,8 +125,7 @@ export async function openOwnedRuntime(pi: ExtensionAPI, ctx: ExtensionContext, 
 			capacity: config.capacity, ...(config.scope ? { scope: config.scope } : {}) };
 		const channel = await prepareBrokerChannel(channelConfig, Date.now() + config.timeoutMs, resources.signal, request);
 		resources.own(async (deadline) => { await channel.close(deadline); });
-		const pool = new NativeFsmPool(channel, channelConfig, resources.signal, request, config.timeoutMs,
-			(agentId) => hc?.services.directory.find(agentId)?.workdir?.path ?? config.cwd);
+		const pool = new NativeFsmPool(channel, channelConfig, resources.signal, request, config.timeoutMs);
 		resources.own((deadline) => pool.close(deadline));
 		hc = await openHcAgentRuntime({ pi, ctx, config, policy, binding, store,
 			broker: pool, catalog: pool.catalog, request, hook, judges,
