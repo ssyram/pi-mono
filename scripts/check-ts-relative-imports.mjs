@@ -1,4 +1,4 @@
-import { existsSync, readdirSync } from "node:fs";
+import { readdirSync } from "node:fs";
 import { join, relative, resolve } from "node:path";
 import { SyntaxKind } from "typescript/unstable/ast";
 import {
@@ -12,17 +12,15 @@ import {
 } from "typescript/unstable/ast/is";
 import { API } from "typescript/unstable/sync";
 
-const ignoredDirectories = new Set([".git", "coverage", "dist", "node_modules", "my-plugins", "third-party-plugins"]);
+const ignoredDirectories = new Set([".git", "coverage", "dist", "node_modules"]);
 const files = [];
 
 function collectTypescriptFiles(directory) {
 	for (const entry of readdirSync(directory, { withFileTypes: true })) {
 		if (entry.isDirectory()) {
-			if (ignoredDirectories.has(entry.name)) continue;
-			const subdir = join(directory, entry.name);
-			// Skip embedded git repos (submodules, third-party repos)
-			if (existsSync(join(subdir, ".git"))) continue;
-			collectTypescriptFiles(subdir);
+			if (!ignoredDirectories.has(entry.name)) {
+				collectTypescriptFiles(join(directory, entry.name));
+			}
 			continue;
 		}
 

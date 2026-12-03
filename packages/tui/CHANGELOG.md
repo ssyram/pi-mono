@@ -2,6 +2,35 @@
 
 ## [Unreleased]
 
+### Changed
+
+- `tui.editor.deleteCharBackward` and `tui.editor.deleteCharForward` now include `shift+backspace` and `shift+delete` in their defaults, replacing the `Editor`'s hard-coded handling of those keys, so `Input` deletes with them too
+
+### Fixed
+
+- Fixed the TUI rendering without colors under GNU screen when an inherited `COLORTERM` advertised truecolor: screen drops 24-bit color unless its `truecolor` option is on, so Pi now uses 256 colors there unless `PI_TRUE_COLOR=1` or `terminal.trueColor` opts in ([#10618](https://github.com/earendil-works/pi/issues/10618), fix by [@dsanchezt22](https://github.com/dsanchezt22) in [dsanchezt22/pi#2](https://github.com/dsanchezt22/pi/pull/2))
+- Fixed quoted lists losing the quote color after the bullet on each item's first line, and HTML and LaTeX blocks inside quotes using the message's default color instead of the quote color ([#12663](https://github.com/earendil-works/pi/issues/12663))
+- Fixed `Input.setValue()` keeping the old cursor position instead of moving the cursor after the new value, so text typed into a prefilled `Input` went before the prefill ([#12676](https://github.com/earendil-works/pi/issues/12676), [#12677](https://github.com/earendil-works/pi/pull/12677) by [@acmerfight](https://github.com/acmerfight))
+- Fixed `Input.setValue()` not being an undo step and not ending the current typing, kill, or yank, as `Editor.setText()` does: undo after a programmatic clear could skip the cleared value and restore older text, the next kill was appended to the previous kill ring entry, and yank-pop deleted characters of the new value
+- Fixed `Input` dropping shifted printable keys (uppercase letters, `"`, `:`) sent as xterm `modifyOtherKeys` sequences, and `decodeKittyPrintable()`/`decodePrintableKey()` returning DEL for Shift+Backspace and C1 control characters. `decodePrintableKey()` is now exported ([#12727](https://github.com/earendil-works/pi/issues/12727), [#12728](https://github.com/earendil-works/pi/pull/12728) by [@acmerfight](https://github.com/acmerfight))
+- Fixed Shift+Backspace and Shift+Delete doing nothing in `Input` with the Kitty keyboard protocol or xterm `modifyOtherKeys`, while the `Editor` deletes with them ([#12727](https://github.com/earendil-works/pi/issues/12727))
+- Fixed `@` file autocomplete passing queries that start with `-` to `fd` as options: `@-test` showed no suggestions, and `@-u` or `@--no-ignore` listed `.gitignore`d files. Also fixed suggestions such as `@src/./-config.ts` for file names starting with `-`, which `fd` 10.5 and 8.3 to 8.4 print with a `./` prefix ([#12719](https://github.com/earendil-works/pi/issues/12719), [#12720](https://github.com/earendil-works/pi/pull/12720) by [@acmerfight](https://github.com/acmerfight))
+
+## [1.7.0] - 2026-11-27
+
+### Added
+
+- Added `formatProgramResume()`, `formatProgramResumeClear()`, and `takeProgramResumeToken()` for the [Program Resume Protocol (OSC 7577)](https://www.superlogical.com/rex/docs/build/program-resume), which tells the terminal how to resume a program after the terminal restarts
+- Added protected `Editor.confirmAutocomplete()` so subclasses can apply the selected autocomplete suggestion the way `tui.select.confirm` does
+
+### Fixed
+
+- Fixed `SettingsList` hint hardcoding Enter and Esc instead of naming the configured `tui.select.confirm` and `tui.select.cancel` keys
+- Fixed Kitty images disappearing in Konsole in both regular and fullscreen mode: `allocateImageId()` now returns IDs that fit a signed 32-bit integer, which Konsole requires ([#12548](https://github.com/earendil-works/pi/issues/12548))
+- Fixed regular mode clearing the screen and scrollback whenever an appended Kitty image reached past the bottom of the screen ([#12548](https://github.com/earendil-works/pi/issues/12548))
+
+## [1.6.1] - 2026-11-25
+
 ### Fixed
 
 - Fixed `Editor.addToHistory()` storing a prompt again when it was already in history; it now moves the existing entry to the most recent position ([#12279](https://github.com/earendil-works/pi/issues/12279))
@@ -9,6 +38,7 @@
 - Fixed Markdown after an unclosed `$` before a number, such as `+$50`, rendering as raw text for the rest of the paragraph ([#12389](https://github.com/earendil-works/pi/issues/12389) by [@wuhaoyujerry](https://github.com/wuhaoyujerry))
 - Fixed right-click paste inserting the clipboard twice in Tabby on Windows, which pastes on right-click itself ([#12406](https://github.com/earendil-works/pi/issues/12406))
 - Fixed rendering a bare URL that runs into a multi-megabyte line exhausting the heap in terminals with OSC 8 hyperlinks: `hyperlink()` no longer links URLs longer than 8192 characters ([#12416](https://github.com/earendil-works/pi/issues/12416))
+- Fixed `StdinBuffer` rescanning the whole bracketed paste for its end marker on every chunk, which made large pastes take time quadratic in their size ([#12224](https://github.com/earendil-works/pi/issues/12224))
 
 ## [1.6.0] - 2026-11-20
 

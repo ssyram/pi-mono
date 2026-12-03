@@ -106,8 +106,9 @@ describe("OpenRouter native_finish_reason", () => {
 		mockState.chunks = [];
 	});
 
-	it("records a native reason hidden behind a successful finish_reason without changing the stop reason", async () => {
+	it("records a native reason hidden behind a successful finish_reason without changing a turn with text", async () => {
 		mockState.chunks = [
+			{ id: "gen-1", choices: [{ index: 0, delta: { content: "Done." }, finish_reason: null }] },
 			{
 				id: "gen-1",
 				choices: [{ index: 0, delta: {}, finish_reason: "stop", native_finish_reason: "MALFORMED_RESPONSE" }],
@@ -120,6 +121,58 @@ describe("OpenRouter native_finish_reason", () => {
 		expect(message.rawStopReason).toBe("stop.MALFORMED_RESPONSE");
 		expect(message.errorMessage).toBeUndefined();
 	});
+
+	it("retries a stop after reasoning only when the native reason is MALFORMED_RESPONSE", async () => {
+		mockState.chunks = [
+			{ id: "gen-8", choices: [{ index: 0, delta: { reasoning: "Let me think." }, finish_reason: null }] },
+			{
+				id: "gen-8",
+				choices: [{ index: 0, delta: {}, finish_reason: "stop", native_finish_reason: "MALFORMED_RESPONSE" }],
+			},
+		];
+
+		const message = await streamOpenAICompletions(openRouterModel, context, { apiKey: "test" }).result();
+
+		expect(message.stopReason).toBe("error");
+		expect(message.rawStopReason).toBe("stop.MALFORMED_RESPONSE");
+		expect(message.errorMessage).toBe(
+			"OpenRouter returned an empty response (native_finish_reason: MALFORMED_RESPONSE)",
+		);
+		expect(isRetryableAssistantError(message)).toBe(true);
+	});
+
+	it("matches MALFORMED_RESPONSE case-insensitively on whitespace-only stops", async () => {
+		mockState.chunks = [
+			{ id: "gen-9", choices: [{ index: 0, delta: { content: "  " }, finish_reason: null }] },
+			{
+				id: "gen-9",
+				choices: [{ index: 0, delta: {}, finish_reason: "stop", native_finish_reason: "malformed_response" }],
+			},
+		];
+
+		const message = await streamOpenAICompletions(openRouterModel, context, { apiKey: "test" }).result();
+
+		expect(message.stopReason).toBe("error");
+		expect(isRetryableAssistantError(message)).toBe(true);
+	});
+
+	it.each(["end_turn", "OTHER", "SAFETY"])(
+		"keeps an empty stop with native_finish_reason %s as stop",
+		async (nativeReason) => {
+			mockState.chunks = [
+				{
+					id: "gen-10",
+					choices: [{ index: 0, delta: {}, finish_reason: "stop", native_finish_reason: nativeReason }],
+				},
+			];
+
+			const message = await streamOpenAICompletions(openRouterModel, context, { apiKey: "test" }).result();
+
+			expect(message.stopReason).toBe("stop");
+			expect(message.rawStopReason).toBe(`stop.${nativeReason}`);
+			expect(message.errorMessage).toBeUndefined();
+		},
+	);
 
 	it("records the native reason of a tool call", async () => {
 		mockState.chunks = [

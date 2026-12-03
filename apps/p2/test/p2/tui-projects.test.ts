@@ -98,7 +98,6 @@ function stubs(macGate: Promise<void>, down: Set<string>) {
 			(_input, _principal, self) => {
 				const sessions = self.state([SESSION, ...ROWS]);
 				return {
-					variant: "owner",
 					sessions,
 					defaultCwd: self.state("~"),
 					defaultEnv: self.state(null),
@@ -127,15 +126,16 @@ function stubs(macGate: Promise<void>, down: Set<string>) {
 					fork: unused,
 				};
 			},
+			["owner"],
 		],
 		[
 			Envs,
 			(_input, _principal, self) => ({
-				variant: "owner",
 				envs: self.state(
 					["mac", "gpu"].map((name) => ({ name, config: { type: "ssh", host: `${name}.example` }, sessions: 0 })),
 				),
 				failure: self.state(null),
+				machines: self.state({ kind: "signedOut" }),
 				warm: () => {},
 				listDirectory: async ({ env, path }: { env?: string; path: string }) => {
 					record("list", `${env ?? ""}:${path}`);
@@ -171,7 +171,6 @@ function stubs(macGate: Promise<void>, down: Set<string>) {
 				projects = self.state(PROJECTS);
 				const sessions = members;
 				return {
-					variant: "owner",
 					projects,
 					archived: self.state([]),
 					local: self.state("test-host"),
@@ -195,7 +194,6 @@ function stubs(macGate: Promise<void>, down: Set<string>) {
 		[
 			Chat,
 			(_input, _principal, self) => ({
-				variant: "participant",
 				view: self.state(view),
 				model: self.state(META),
 				liveShell: self.state(null),
@@ -214,6 +212,7 @@ function stubs(macGate: Promise<void>, down: Set<string>) {
 					"dequeueOwn",
 				]),
 			}),
+			["participant"],
 		],
 	];
 	return { server, worker, calls, members: () => members!, projects: () => projects! };

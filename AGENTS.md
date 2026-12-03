@@ -19,6 +19,7 @@
 - No `any` unless absolutely necessary.
 - Never tell the members of a typed union apart with `in` (`"report" in entry`): make it a tagged union (a `kind` field) and switch on the tag. `in` is only for values of unknown type at a trust boundary (wire input, files, Node errors), for feature detection, and for stored or frozen wire formats that a version bump would have to change (say so in a comment).
 - No runtime checks of values whose types TypeScript already guarantees (no `typeof`/`instanceof`/`Array.isArray`/shape guards on typed parameters, typed callback results or typed declarations). Validate only at decided trust boundaries (wire input, schema-checked arguments and params).
+- Never compare values by serializing them (`JSON.stringify`, canonical JSON, a joined text key): it allocates on every comparison, also when nothing changed. Compare by identity where the value is shared, else field by field (a set of names: same size and each name in the other). Where a text key is unavoidable (a `Map` key), build it once and keep it.
 - Inline single-line helpers that have only one call site.
 - Check node_modules for external API types; don't guess.
 - **No inline imports** (`await import()`, `import("pkg").Type`, dynamic type imports). Top-level imports only.
@@ -27,9 +28,8 @@
 - Use only erasable TypeScript syntax (Node strip-only mode) in code checked by the root config (`packages/*/src`, `packages/*/test`, `packages/coding-agent/examples`): no parameter properties, `enum`, `namespace`/`module`, `import =`, `export =`, or other constructs needing JS emit. Use explicit fields with constructor assignments.
 - Always ask before removing functionality or code that appears intentional.
 - Do not preserve backward compatibility unless the user asks for it.
-- Never hardcode key checks (e.g. `matchesKey(keyData, "ctrl+x")`). Add defaults to `DEFAULT_EDITOR_KEYBINDINGS` or `DEFAULT_APP_KEYBINDINGS` so they stay configurable.
+- Never hardcode key checks (e.g. `matchesKey(keyData, "ctrl+x")`). Add defaults to `TUI_KEYBINDINGS` (`packages/tui`) or `APP_KEYBINDINGS` (`packages/coding-agent`) so they stay configurable.
 - Never modify `packages/ai/src/models.generated.ts` directly; update the catalog definitions in `packages/ai/catalog/` instead (see its README), then regenerate. Including the resulting `models.generated.ts` diff is always OK, even if regeneration includes unrelated upstream model metadata changes. The generated model data in `packages/ai/src/providers/data/` is gitignored: never stage it, and don't look for it in git history.
-- Extensions must not introduce extension-owned cross-session global mutable state. Store state in the owning session/session manager or key it by session-owned identity. Only allow intentional cross-session globals when the user explicitly requests cross-session behavior such as information transfer between sessions, and document that intent.
 
 ## Chord v2 Code Style
 
@@ -51,7 +51,6 @@ Binding for Chord v2 (`packages/chord/src/`) and its tests, when writing and whe
 
 ## Commands
 
-- If `npm run check` reports errors in `packages/` that look like missing types or module resolution failures, run `rm -rf node_modules packages/*/node_modules && npm install` first to rule out stale dependency artifacts.
 - After code changes (not docs): `npm run check` (full output, no tail). Fix all errors, warnings, and infos before committing. Does not run tests.
 - `apps/p2` is outside the root check and the root tests. After p2 changes also run `cd apps/p2 && npm run check`; p2's suite is `cd apps/p2 && npm test` (TUI tests need Node 26, browser tests need `CHROMIUM_BIN`).
 - Run `npm run build` whenever something needs built output (`dist/`): tests or benchmarks that import built packages, Durable's workerd suite. The full suites of Chord and Durable need it: Chord's tests that start Node processes or bundle with esbuild load workspace packages from `dist/` (the rest run from source by its vitest config), and Durable imports pi-ai's `utils/*`, which have no source export. Never use it to type check or lint: that is `npm run check`, the preferred check.
@@ -67,11 +66,11 @@ Binding for Chord v2 (`packages/chord/src/`) and its tests, when writing and whe
 
 ## Dependency and Install Security
 
-- Treat npm dep and lockfile changes as reviewed code. Direct external deps stay pinned to exact versions.
+- Treat npm dep and lockfile changes as reviewed code. Direct registry deps, including internal workspace deps, stay pinned to exact versions.
 - When updating `undici`, you MUST read its changelog/release notes for the target version and evaluate whether any changes may affect functionality before applying the update.
 - Hydrate/update locally with `npm install --ignore-scripts`; clean/CI-style with `npm ci --ignore-scripts`. Don't run lifecycle scripts unless the user asks.
 - If dep metadata changes, refresh `package-lock.json` with `npm install --package-lock-only --ignore-scripts`.
-- If `packages/coding-agent/npm-shrinkwrap.json` needs regen, run `node scripts/generate-coding-agent-shrinkwrap.mjs` (verify with `--check` or `npm run check`). New deps with lifecycle scripts require review and an explicit allowlist entry in that script; never add one silently.
+- If `packages/coding-agent/install-lock/` needs regen, run `node scripts/generate-coding-agent-install-lock.mjs` (verify with `--check` or `npm run check`). New deps with lifecycle scripts require review and an explicit allowlist entry in that script; never add one silently.
 - Pre-commit blocks lockfile commits unless `PI_ALLOW_LOCKFILE_CHANGE=1`. Don't bypass unless the user wants the lockfile change committed.
 
 ## Git
@@ -124,9 +123,13 @@ When closing issues via commit:
 
 Before writing or reviewing plugin code in `apps/p2` (server and worker facets, contracts, stores), read [apps/p2/docs/plugin-practices.md](apps/p2/docs/plugin-practices.md) in full and follow it.
 
+## Working on p4
+
+Work on p4 (`apps/p4`: its base, its plugins, its docs) starts by reading [apps/p4/docs/README.md](apps/p4/docs/README.md), then the guides it lists, in its order, in full, and the target API it names. Follow them.
+
 ## Working on p3 (Pi Roam) packages
 
-Work on a p3 (Pi Roam) package in `apps/p3` starts by reading [apps/p3/docs/README.md](apps/p3/docs/README.md), then the guides it lists, in its order, in full. Follow them.
+Work on a p3 (Pi Roam) package in `apps/p3` starts by reading [apps/p3/docs/README.md](apps/p3/docs/README.md), then the guides it lists, in its order, in full. Follow them. p3's guides moved to `apps/p4/docs/` with the target API; its README points there.
 
 ## Building p2's web UI
 
@@ -161,7 +164,21 @@ For release preparation, publishing, verification, or recovery, load and follow 
 
 If the user's instructions conflict with any rule in this document, ask for explicit confirmation before overriding. Only then execute their instructions.
 
+## Local Additional Rules
+
+- Extensions must not introduce extension-owned cross-session global mutable state. Store state in the owning session/session manager or key it by session-owned identity. Only allow intentional cross-session globals when the user explicitly requests cross-session behavior such as information transfer between sessions, and document that intent.
+- If `npm run check` reports errors in `packages/` that look like missing types or module resolution failures, run `rm -rf node_modules packages/*/node_modules && npm install` first to rule out stale dependency artifacts.
+
 ## Project Memory
 
 - All development work goes in `my-plugins/`. Everything outside `my-plugins/` is pi's official source code -- used only for type checking, hooks/mechanism analysis, and reference. Do not modify.
-- `my-plugins/transcript/` -- intercepts ALL LLM calls (including impression distillation) at the `@mariozechner/pi-ai` provider level by wrapping `getApiProviders()` objects. Saves complete inputs to `.pi/transcripts/<SESSION-ID>/<TIMESTAMP>_<SEQ>.json`.
+
+## Merging Official Upstream
+
+- Fetch `upstream` (`https://github.com/badlogic/pi-mono.git`) and record the exact commit being synchronized. Merge/rebase mechanics are implementation choices, not user decisions.
+- Preserve the current contents, submodule checkouts, uncommitted changes and index entries of `my-plugins/` and `third-party-plugins/`. Preserve `.gitmodules` as their registration. Do not stash, resolve, stage or commit another session's work merely to synchronize official code; use an isolated worktree when necessary.
+- Keep the complete official `AGENTS.md` plus our still-current added rules verbatim. Do not silently restore locally removed historical sections or replace updated official commands with obsolete local variants. Add this policy after the official rules.
+- All other official tracked files must match the recorded upstream commit exactly, including `packages/`, `apps/`, scripts, `.gitignore`, `biome.json`, `package.json`, lockfiles and `nix/model-catalog.json`. Restore no historical local patches there. Do not regenerate pins or lockfiles into a different result merely to merge.
+- Inventory fork-only paths separately. Keep private records (for example `.pi/AI-learning.md`) and plugin registrations; they are not local patches to official runtime code. Former local official-tooling additions such as `scripts/check-deps-fresh.mjs` and its test are not protected: remove them when restoring the official tooling tree.
+- Establish completion by exact official-tree comparison (except `AGENTS.md`) and before/after private-content and private-index comparisons. Run the required checks using upstream dependencies without modifying official source to make checks pass. Allow upstream lockfile commits with `PI_ALLOW_LOCKFILE_CHANGE=1`; never bypass hooks.
+- Text conflicts, deleted files and differing implementations do not by themselves prove an intent conflict. Apply `/what-is-bug` only to an evidenced incompatibility: cite the two effective requirements, their common applicable situation and their incompatible required outcomes. Resolve mechanical conflicts directly; request a user decision only for a proved choice between incompatible intentions.
