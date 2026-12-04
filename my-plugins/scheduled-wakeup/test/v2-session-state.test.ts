@@ -33,6 +33,52 @@ describe("Loop 2.0 session custom-entry state", () => {
 		assert.deepEqual(restored.tasks[0]?.progress, { status: "completed", runCount: 1, lastRunAt: 100 });
 	});
 
+	it("falls back to the previous valid snapshot when the newest one is invalid", () => {
+		const journal = createJournal();
+		const adapter = new SessionEntryAdapter(journal.port);
+		adapter.dispatch({ kind: "add-task", task: TASK });
+		adapter.dispatch({
+			kind: "advance-task",
+			taskId: TASK.definition.id,
+			progress: { status: "completed", runCount: 1, lastRunAt: 100 },
+		});
+		journal.entries.push({
+			type: "custom",
+			customType: SESSION_LOOP_STATE_ENTRY_TYPE,
+			data: { version: 1, tasks: "invalid", registrations: [] },
+		});
+
+		assert.deepEqual(new SessionEntryAdapter(journal.port).snapshot().tasks[0]?.progress, {
+			status: "completed",
+			runCount: 1,
+			lastRunAt: 100,
+		});
+	});
+
+	it("reload stops at the newest valid snapshot without touching older entries", () => {
+		const journal = createJournal();
+		const adapter = new SessionEntryAdapter(journal.port);
+		adapter.dispatch({ kind: "add-task", task: TASK });
+		let olderReads = 0;
+		for (const entry of journal.entries) {
+			Object.defineProperty(entry, "data", {
+				get() {
+					olderReads += 1;
+					return { version: 1, tasks: [], registrations: [] };
+				},
+			});
+		}
+		adapter.dispatch({
+			kind: "advance-task",
+			taskId: TASK.definition.id,
+			progress: { status: "completed", runCount: 1, lastRunAt: 100 },
+		});
+		olderReads = 0;
+
+		assert.equal(adapter.reload().tasks[0]?.progress.status, "completed");
+		assert.equal(olderReads, 0);
+	});
+
 	it("renames a session task and round-trips the name through the codec", () => {
 		const journal = createJournal();
 		const adapter = new SessionEntryAdapter(journal.port);

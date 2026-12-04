@@ -26,13 +26,16 @@ export class SessionEntryAdapter {
 	}
 
 	reload(): SessionLoopState {
-		let recovered = emptySessionLoopState();
-		for (const entry of this.port.getBranch()) {
-			if (entry.type !== "custom" || entry.customType !== SESSION_LOOP_STATE_ENTRY_TYPE) continue;
-			const parsed = parseSessionLoopState(entry.data);
-			if (parsed !== undefined) recovered = parsed;
+		// Only the newest valid snapshot matters, and a long-lived branch can hold
+		// hundreds of them: walk from the tail and stop at the first one that parses.
+		const branch = this.port.getBranch();
+		let recovered: SessionLoopState | undefined;
+		for (let index = branch.length - 1; index >= 0 && recovered === undefined; index--) {
+			const entry = branch[index];
+			if (entry?.type !== "custom" || entry.customType !== SESSION_LOOP_STATE_ENTRY_TYPE) continue;
+			recovered = parseSessionLoopState(entry.data);
 		}
-		this.state = cloneSessionState(recovered);
+		this.state = cloneSessionState(recovered ?? emptySessionLoopState());
 		return this.snapshot();
 	}
 
