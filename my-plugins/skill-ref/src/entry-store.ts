@@ -10,12 +10,11 @@
  * The rescan is a throwaway replica of pi's loader, and a replica can disagree
  * with pi (an untrusted project, paths pi was handed on its command line). It is
  * therefore only trusted after it has reproduced pi's live list once, on a
- * session start where pi itself had just read the disk. In every other session
- * the store serves pi's list untouched — exactly the behavior without this file.
+ * session start where pi itself had just read the disk. Until then the store
+ * serves pi's list untouched — exactly the behavior without this file.
  *
- * The list is a property of the working directory, not of the session, so the
- * trust verdict carries across session starts; every start still re-anchors the
- * list to pi whenever pi has reloaded.
+ * Session replacement recreates extensions, so every start initializes the list
+ * and calibrates the new store, including fork, new and resume.
  */
 
 import { type EntryDelta, formatDelta, nameDelta, sameEntries } from "./entry-diff.js";
@@ -106,11 +105,8 @@ export function createEntryStore(deps: EntryStoreDeps): EntryStore {
 			}
 		},
 
-		begin(reason, notifyFn) {
+		begin(_reason, notifyFn) {
 			notify = notifyFn;
-			// Only a session start right after pi read the disk can tell a faithful
-			// replica from an unfaithful one; other starts keep the verdict.
-			if (reason !== "startup" && reason !== "reload") return;
 			current = safeRead();
 			trusted = false;
 			void scan((fresh) => {

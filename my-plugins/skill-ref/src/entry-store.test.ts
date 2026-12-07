@@ -139,16 +139,28 @@ describe("createEntryStore", () => {
 		assert.equal(h.scans(), 1);
 	});
 
-	it("keeps the verdict across new/resume/fork and recalibrates on reload", async () => {
-		const h = await calibrated();
-		h.begin("new");
-		h.begin("resume");
-		h.begin("fork");
-		assert.equal(h.scans(), 1);
-		h.begin("reload");
-		assert.equal(h.scans(), 2);
-		await h.settle([entry("a")]);
-	});
+	for (const reason of ["startup", "reload", "new", "resume", "fork"] as const) {
+		it(`initializes a fresh store on ${reason} and enables later refreshes`, async () => {
+			let bound = false;
+			const h = harness({
+				read: () => {
+					if (!bound) throw new Error("before session_start");
+					return [entry("a")];
+				},
+			});
+			assert.deepEqual(h.store.entries(), []);
+			bound = true;
+			h.begin(reason);
+			assert.deepEqual(h.store.entries(), [entry("a")]);
+			assert.equal(h.scans(), 1);
+			await h.settle([entry("a")]);
+			h.store.entries();
+			assert.equal(h.scans(), 2);
+			await h.settle([entry("b")]);
+			assert.deepEqual(h.store.entries(), [entry("b")]);
+			assert.deepEqual(h.notices, ["Skill list changed"]);
+		});
+	}
 
 	it("calibrates against the list pi reports once the rescan settles, not the one at session_start", async () => {
 		let live: SkillRefEntry[] = [];
