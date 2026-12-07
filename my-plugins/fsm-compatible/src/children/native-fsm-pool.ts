@@ -19,13 +19,10 @@ export class NativeFsmPool implements FsmInvoker {
 	private readonly startupTimeoutMs: number;
 	private ownedPrimary: Promise<BrokerChannel> | undefined;
 
-	private readonly cwdFor: (agentId: string) => string;
-
 	constructor(primary: BrokerChannel, config: BrokerChannelConfig, signal: AbortSignal,
-		request: DaemonRequester, startupTimeoutMs: number, cwdFor?: (agentId: string) => string) {
+		request: DaemonRequester, startupTimeoutMs: number) {
 		this.primary = primary; this.config = config; this.signal = AbortSignal.any([signal, this.controller.signal]);
 		this.request = request; this.startupTimeoutMs = startupTimeoutMs;
-		this.cwdFor = cwdFor ?? (() => config.cwd);
 		this.ownedPrimary = undefined;
 	}
 
@@ -48,8 +45,13 @@ export class NativeFsmPool implements FsmInvoker {
 			const agentId = binding.agentId;
 			let pending = this.channels.get(agentId);
 			if (!pending) {
-				const childConfig = { ...this.config, cwd: this.cwdFor(agentId) };
-				pending = prepareBrokerChannel(childConfig, Math.min(options.deadline, Date.now() + this.startupTimeoutMs), this.signal, this.request);
+				// The child shares the parent root session (wire7 dispatch), so its
+				// channel must register that session with the SAME cwd the root
+				// channel uses. The daemon keys registrations by (AgentKey,
+				// session_id); a per-child cwd here would overwrite the root's entry
+				// and make the root's read-back confirmation race (OC registers every
+				// session with process.cwd(), never a child worktree).
+				pending = prepareBrokerChannel(this.config, Math.min(options.deadline, Date.now() + this.startupTimeoutMs), this.signal, this.request);
 				this.channels.set(agentId, pending);
 			}
 			const waited = pending;
