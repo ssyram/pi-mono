@@ -1,0 +1,16 @@
+{
+	"name": "pi-hash-read-edit",
+	"version": "0.1.0",
+	"private": true,
+	"type": "module",
+	"description": "Additive hash-read and hash-edit tools with inclusive line ranges",
+	"pi": {
+		"extensions": [
+			"extension.ts"
+		]
+	},
+	"scripts": {
+		"test": "node --test test/*.test.ts",
+		"check": "tsc -p tsconfig.json && biome check --error-on-warnings --config-path=biome.json ."
+	}
+}

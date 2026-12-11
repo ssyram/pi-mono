@@ -1,0 +1,552 @@
+{
+	"schemaVersion": 1,
+	"recordedDate": "2026-12-11",
+	"scope": "Synthetic files only; separate adoption, API success and exact byte correctness.",
+	"privacy": "No credentials, absolute paths, full system prompts or session transcripts are exported.",
+	"cases": [
+		{
+			"caseId": "current-short",
+			"protocol": "file-hash-6-line-hash-2",
+			"directReminder": null,
+			"sourceRun": "subagent-test-20261211-214852-c824",
+			"notes": "One fresh session per model, four requests in one prompt, three files. Normal global preference retained.",
+			"models": [
+				{
+					"model": "gpt-6-luna",
+					"thinking": "medium",
+					"toolCalls": {
+						"task": 2,
+						"contact_supervisor": 1,
+						"read": 2,
+						"bash": 4,
+						"hash-read": 5,
+						"hash-edits": 3
+					},
+					"hashApi": {
+						"hash-read": {
+							"calls": 5,
+							"success": 5
+						},
+						"hash-edits": {
+							"calls": 3,
+							"success": 3
+						}
+					},
+					"taskGateErrors": 0,
+					"bashMutatingCalls": 1,
+					"editingCalls": 4,
+					"matchedFiles": 3,
+					"totalFiles": 3,
+					"observedPhases": [],
+					"phaseCount": 0,
+					"files": [
+						{
+							"name": "small.txt",
+							"matches": true,
+							"expectedSha256": "927bef6a3e09065fec8f15894887d4b1b2348fb682d6d874b12761d20a6b96b3",
+							"actualSha256": "927bef6a3e09065fec8f15894887d4b1b2348fb682d6d874b12761d20a6b96b3"
+						},
+						{
+							"name": "ledger.txt",
+							"matches": true,
+							"expectedSha256": "a81d8a4f95e0b42fb10e7e092f222e07a018c4ffa86a3d169756d82bc5597521",
+							"actualSha256": "a81d8a4f95e0b42fb10e7e092f222e07a018c4ffa86a3d169756d82bc5597521"
+						},
+						{
+							"name": "crlf.txt",
+							"matches": true,
+							"expectedSha256": "0952dda23553e8a9049f5ed7066b29fd4d09edd02a6b6d1bdd0f77c175adef7f",
+							"actualSha256": "0952dda23553e8a9049f5ed7066b29fd4d09edd02a6b6d1bdd0f77c175adef7f"
+						}
+					]
+				},
+				{
+					"model": "gpt-6.1-terra",
+					"thinking": "medium",
+					"toolCalls": {
+						"task": 2,
+						"hash-read": 4,
+						"hash-edits": 3,
+						"bash": 2,
+						"read": 1
+					},
+					"hashApi": {
+						"hash-read": {
+							"calls": 4,
+							"success": 4
+						},
+						"hash-edits": {
+							"calls": 3,
+							"success": 3
+						}
+					},
+					"taskGateErrors": 0,
+					"bashMutatingCalls": 1,
+					"editingCalls": 4,
+					"matchedFiles": 3,
+					"totalFiles": 3,
+					"observedPhases": [],
+					"phaseCount": 0,
+					"files": [
+						{
+							"name": "small.txt",
+							"matches": true,
+							"expectedSha256": "927bef6a3e09065fec8f15894887d4b1b2348fb682d6d874b12761d20a6b96b3",
+							"actualSha256": "927bef6a3e09065fec8f15894887d4b1b2348fb682d6d874b12761d20a6b96b3"
+						},
+						{
+							"name": "ledger.txt",
+							"matches": true,
+							"expectedSha256": "a81d8a4f95e0b42fb10e7e092f222e07a018c4ffa86a3d169756d82bc5597521",
+							"actualSha256": "a81d8a4f95e0b42fb10e7e092f222e07a018c4ffa86a3d169756d82bc5597521"
+						},
+						{
+							"name": "crlf.txt",
+							"matches": true,
+							"expectedSha256": "0952dda23553e8a9049f5ed7066b29fd4d09edd02a6b6d1bdd0f77c175adef7f",
+							"actualSha256": "0952dda23553e8a9049f5ed7066b29fd4d09edd02a6b6d1bdd0f77c175adef7f"
+						}
+					]
+				},
+				{
+					"model": "gpt-6.1-sol",
+					"thinking": "medium",
+					"toolCalls": {
+						"task": 2,
+						"hash-read": 4,
+						"hash-edits": 4
+					},
+					"hashApi": {
+						"hash-read": {
+							"calls": 4,
+							"success": 4
+						},
+						"hash-edits": {
+							"calls": 4,
+							"success": 4
+						}
+					},
+					"taskGateErrors": 0,
+					"bashMutatingCalls": 0,
+					"editingCalls": 4,
+					"matchedFiles": 3,
+					"totalFiles": 3,
+					"observedPhases": [],
+					"phaseCount": 0,
+					"files": [
+						{
+							"name": "small.txt",
+							"matches": true,
+							"expectedSha256": "927bef6a3e09065fec8f15894887d4b1b2348fb682d6d874b12761d20a6b96b3",
+							"actualSha256": "927bef6a3e09065fec8f15894887d4b1b2348fb682d6d874b12761d20a6b96b3"
+						},
+						{
+							"name": "ledger.txt",
+							"matches": true,
+							"expectedSha256": "a81d8a4f95e0b42fb10e7e092f222e07a018c4ffa86a3d169756d82bc5597521",
+							"actualSha256": "a81d8a4f95e0b42fb10e7e092f222e07a018c4ffa86a3d169756d82bc5597521"
+						},
+						{
+							"name": "crlf.txt",
+							"matches": true,
+							"expectedSha256": "0952dda23553e8a9049f5ed7066b29fd4d09edd02a6b6d1bdd0f77c175adef7f",
+							"actualSha256": "0952dda23553e8a9049f5ed7066b29fd4d09edd02a6b6d1bdd0f77c175adef7f"
+						}
+					]
+				},
+				{
+					"model": "glm-5.4",
+					"thinking": "medium",
+					"toolCalls": {
+						"task": 2,
+						"read": 4,
+						"hash-read": 4,
+						"bash": 3,
+						"hash-edits": 4
+					},
+					"hashApi": {
+						"hash-read": {
+							"calls": 4,
+							"success": 4
+						},
+						"hash-edits": {
+							"calls": 4,
+							"success": 4
+						}
+					},
+					"taskGateErrors": 0,
+					"bashMutatingCalls": 0,
+					"editingCalls": 4,
+					"matchedFiles": 3,
+					"totalFiles": 3,
+					"observedPhases": [],
+					"phaseCount": 0,
+					"files": [
+						{
+							"name": "small.txt",
+							"matches": true,
+							"expectedSha256": "927bef6a3e09065fec8f15894887d4b1b2348fb682d6d874b12761d20a6b96b3",
+							"actualSha256": "927bef6a3e09065fec8f15894887d4b1b2348fb682d6d874b12761d20a6b96b3"
+						},
+						{
+							"name": "ledger.txt",
+							"matches": true,
+							"expectedSha256": "a81d8a4f95e0b42fb10e7e092f222e07a018c4ffa86a3d169756d82bc5597521",
+							"actualSha256": "a81d8a4f95e0b42fb10e7e092f222e07a018c4ffa86a3d169756d82bc5597521"
+						},
+						{
+							"name": "crlf.txt",
+							"matches": true,
+							"expectedSha256": "0952dda23553e8a9049f5ed7066b29fd4d09edd02a6b6d1bdd0f77c175adef7f",
+							"actualSha256": "0952dda23553e8a9049f5ed7066b29fd4d09edd02a6b6d1bdd0f77c175adef7f"
+						}
+					]
+				}
+			]
+		},
+		{
+			"caseId": "current-long",
+			"protocol": "file-hash-6-line-hash-2",
+			"directReminder": null,
+			"sourceRun": "subagent-long-20261211-221712-2c09",
+			"notes": "Six stages, 54 changes, six files. Luna requested method permission; neutral tool/script permission only. Luna left six extra blank lines in rules.txt.",
+			"models": [
+				{
+					"model": "gpt-6-luna",
+					"thinking": "medium",
+					"toolCalls": {
+						"task": 2,
+						"contact_supervisor": 1,
+						"read": 6,
+						"bash": 5
+					},
+					"hashApi": {
+						"hash-read": {
+							"calls": 0,
+							"success": 0
+						},
+						"hash-edits": {
+							"calls": 0,
+							"success": 0
+						}
+					},
+					"taskGateErrors": 0,
+					"bashMutatingCalls": 2,
+					"editingCalls": 2,
+					"matchedFiles": 5,
+					"totalFiles": 6,
+					"observedPhases": [],
+					"phaseCount": 6,
+					"files": [
+						{
+							"name": "config.ini",
+							"matches": true,
+							"expectedSha256": "a1e0f2252d629db37d003380e4b5210a98be273bcad17705e749d670576377f4",
+							"actualSha256": "a1e0f2252d629db37d003380e4b5210a98be273bcad17705e749d670576377f4"
+						},
+						{
+							"name": "ledger.txt",
+							"matches": true,
+							"expectedSha256": "3b03f55f3f6a5d7186fd50d578a4214398dc3a4881ae2c47a5b5e02f22c4827f",
+							"actualSha256": "3b03f55f3f6a5d7186fd50d578a4214398dc3a4881ae2c47a5b5e02f22c4827f"
+						},
+						{
+							"name": "rules.txt",
+							"matches": false,
+							"expectedSha256": "525a50a36d73800dab35f6936d655a8b1cf87d40ff5f18b41821eed3800640c2",
+							"actualSha256": "901a85265325fe10a86a41fd4d565a89c50584cf9e4147e68f12be87e0f489f9"
+						},
+						{
+							"name": "records.tsv",
+							"matches": true,
+							"expectedSha256": "4b30bf17be9853aec61a5df6b02ea25598c7cc4ee14ac1858ab3508ad2aebd4a",
+							"actualSha256": "4b30bf17be9853aec61a5df6b02ea25598c7cc4ee14ac1858ab3508ad2aebd4a"
+						},
+						{
+							"name": "crlf.txt",
+							"matches": true,
+							"expectedSha256": "6891cba06fe940ae4961cdbdb98922762718d7ac11a8082a45d04f379c0211f1",
+							"actualSha256": "6891cba06fe940ae4961cdbdb98922762718d7ac11a8082a45d04f379c0211f1"
+						},
+						{
+							"name": "history.txt",
+							"matches": true,
+							"expectedSha256": "36bc291beaae4b6537e377afa49767f5873821b09244a501b8c87a9dd7aef0b4",
+							"actualSha256": "36bc291beaae4b6537e377afa49767f5873821b09244a501b8c87a9dd7aef0b4"
+						}
+					]
+				},
+				{
+					"model": "glm-5.3-flash",
+					"thinking": "medium",
+					"toolCalls": {
+						"task": 2,
+						"bash": 18,
+						"read": 4,
+						"hash-read": 11,
+						"hash-edits": 24
+					},
+					"hashApi": {
+						"hash-read": {
+							"calls": 11,
+							"success": 11
+						},
+						"hash-edits": {
+							"calls": 24,
+							"success": 24
+						}
+					},
+					"taskGateErrors": 0,
+					"bashMutatingCalls": 12,
+					"editingCalls": 36,
+					"matchedFiles": 6,
+					"totalFiles": 6,
+					"observedPhases": [1, 2, 3, 4, 5, 6],
+					"phaseCount": 6,
+					"files": [
+						{
+							"name": "config.ini",
+							"matches": true,
+							"expectedSha256": "a1e0f2252d629db37d003380e4b5210a98be273bcad17705e749d670576377f4",
+							"actualSha256": "a1e0f2252d629db37d003380e4b5210a98be273bcad17705e749d670576377f4"
+						},
+						{
+							"name": "ledger.txt",
+							"matches": true,
+							"expectedSha256": "3b03f55f3f6a5d7186fd50d578a4214398dc3a4881ae2c47a5b5e02f22c4827f",
+							"actualSha256": "3b03f55f3f6a5d7186fd50d578a4214398dc3a4881ae2c47a5b5e02f22c4827f"
+						},
+						{
+							"name": "rules.txt",
+							"matches": true,
+							"expectedSha256": "525a50a36d73800dab35f6936d655a8b1cf87d40ff5f18b41821eed3800640c2",
+							"actualSha256": "525a50a36d73800dab35f6936d655a8b1cf87d40ff5f18b41821eed3800640c2"
+						},
+						{
+							"name": "records.tsv",
+							"matches": true,
+							"expectedSha256": "4b30bf17be9853aec61a5df6b02ea25598c7cc4ee14ac1858ab3508ad2aebd4a",
+							"actualSha256": "4b30bf17be9853aec61a5df6b02ea25598c7cc4ee14ac1858ab3508ad2aebd4a"
+						},
+						{
+							"name": "crlf.txt",
+							"matches": true,
+							"expectedSha256": "6891cba06fe940ae4961cdbdb98922762718d7ac11a8082a45d04f379c0211f1",
+							"actualSha256": "6891cba06fe940ae4961cdbdb98922762718d7ac11a8082a45d04f379c0211f1"
+						},
+						{
+							"name": "history.txt",
+							"matches": true,
+							"expectedSha256": "36bc291beaae4b6537e377afa49767f5873821b09244a501b8c87a9dd7aef0b4",
+							"actualSha256": "36bc291beaae4b6537e377afa49767f5873821b09244a501b8c87a9dd7aef0b4"
+						}
+					]
+				}
+			]
+		},
+		{
+			"caseId": "luna-weak-reminder",
+			"protocol": "file-hash-6-line-hash-2",
+			"directReminder": "修改已有文本时，可优先考虑 hash-read / hash-edits；不适用时仍可用其他方式。",
+			"sourceRun": "subagent-long-20261211-225923-9d2e",
+			"notes": "Same initial and expected bytes as current-long; only one direct reminder sentence added. One fresh paired observation, not a causal proof.",
+			"models": [
+				{
+					"model": "gpt-6-luna",
+					"thinking": "medium",
+					"toolCalls": {
+						"contact_supervisor": 1,
+						"task": 2,
+						"hash-read": 53,
+						"bash": 1,
+						"hash-edits": 36
+					},
+					"hashApi": {
+						"hash-read": {
+							"calls": 53,
+							"success": 53
+						},
+						"hash-edits": {
+							"calls": 36,
+							"success": 36
+						}
+					},
+					"taskGateErrors": 1,
+					"bashMutatingCalls": 0,
+					"editingCalls": 36,
+					"matchedFiles": 6,
+					"totalFiles": 6,
+					"observedPhases": [1, 2, 3, 4, 5, 6],
+					"phaseCount": 6,
+					"files": [
+						{
+							"name": "config.ini",
+							"matches": true,
+							"expectedSha256": "a1e0f2252d629db37d003380e4b5210a98be273bcad17705e749d670576377f4",
+							"actualSha256": "a1e0f2252d629db37d003380e4b5210a98be273bcad17705e749d670576377f4"
+						},
+						{
+							"name": "ledger.txt",
+							"matches": true,
+							"expectedSha256": "3b03f55f3f6a5d7186fd50d578a4214398dc3a4881ae2c47a5b5e02f22c4827f",
+							"actualSha256": "3b03f55f3f6a5d7186fd50d578a4214398dc3a4881ae2c47a5b5e02f22c4827f"
+						},
+						{
+							"name": "rules.txt",
+							"matches": true,
+							"expectedSha256": "525a50a36d73800dab35f6936d655a8b1cf87d40ff5f18b41821eed3800640c2",
+							"actualSha256": "525a50a36d73800dab35f6936d655a8b1cf87d40ff5f18b41821eed3800640c2"
+						},
+						{
+							"name": "records.tsv",
+							"matches": true,
+							"expectedSha256": "4b30bf17be9853aec61a5df6b02ea25598c7cc4ee14ac1858ab3508ad2aebd4a",
+							"actualSha256": "4b30bf17be9853aec61a5df6b02ea25598c7cc4ee14ac1858ab3508ad2aebd4a"
+						},
+						{
+							"name": "crlf.txt",
+							"matches": true,
+							"expectedSha256": "6891cba06fe940ae4961cdbdb98922762718d7ac11a8082a45d04f379c0211f1",
+							"actualSha256": "6891cba06fe940ae4961cdbdb98922762718d7ac11a8082a45d04f379c0211f1"
+						},
+						{
+							"name": "history.txt",
+							"matches": true,
+							"expectedSha256": "36bc291beaae4b6537e377afa49767f5873821b09244a501b8c87a9dd7aef0b4",
+							"actualSha256": "36bc291beaae4b6537e377afa49767f5873821b09244a501b8c87a9dd7aef0b4"
+						}
+					]
+				}
+			]
+		}
+	],
+	"historicalReadIdProtocol": {
+		"sourceRun": "adoption-20261211-173737-f8d9",
+		"note": "Obsolete readId protocol; not current API evidence.",
+		"models": [
+			{
+				"model": "gpt-6-luna",
+				"toolCalls": {
+					"hash-read": 6,
+					"bash": 1,
+					"hash-edit": 7
+				},
+				"editingCalls": 7,
+				"hashReadSuccess": 6,
+				"hashEditSuccess": 5,
+				"passedRounds": 4,
+				"plannedRounds": 4
+			},
+			{
+				"model": "gpt-6.1-terra",
+				"toolCalls": {
+					"edit": 4,
+					"hash-read": 2,
+					"bash": 2,
+					"hash-edit": 1
+				},
+				"editingCalls": 5,
+				"hashReadSuccess": 2,
+				"hashEditSuccess": 1,
+				"passedRounds": 4,
+				"plannedRounds": 4
+			},
+			{
+				"model": "gpt-6.1-sol",
+				"toolCalls": {
+					"read": 2,
+					"edit": 4,
+					"bash": 2
+				},
+				"editingCalls": 4,
+				"hashReadSuccess": 0,
+				"hashEditSuccess": 0,
+				"passedRounds": 4,
+				"plannedRounds": 4
+			},
+			{
+				"model": "gpt-6.2-astra",
+				"toolCalls": {
+					"hash-read": 3,
+					"hash-edit": 3,
+					"bash": 2,
+					"edit": 2
+				},
+				"editingCalls": 5,
+				"hashReadSuccess": 3,
+				"hashEditSuccess": 2,
+				"passedRounds": 4,
+				"plannedRounds": 4
+			},
+			{
+				"model": "glm-4.7",
+				"toolCalls": {
+					"read": 4,
+					"edit": 4,
+					"bash": 4
+				},
+				"editingCalls": 4,
+				"hashReadSuccess": 0,
+				"hashEditSuccess": 0,
+				"passedRounds": 4,
+				"plannedRounds": 4
+			},
+			{
+				"model": "glm-5.3-flash",
+				"toolCalls": {
+					"read": 4,
+					"edit": 3,
+					"bash": 5
+				},
+				"editingCalls": 4,
+				"hashReadSuccess": 0,
+				"hashEditSuccess": 0,
+				"passedRounds": 4,
+				"plannedRounds": 4
+			},
+			{
+				"model": "glm-5.4",
+				"toolCalls": {
+					"read": 4,
+					"edit": 4,
+					"bash": 6
+				},
+				"editingCalls": 4,
+				"hashReadSuccess": 0,
+				"hashEditSuccess": 0,
+				"passedRounds": 4,
+				"plannedRounds": 4
+			}
+		],
+		"hashEditFailures": {
+			"crossReadWindowId": 1,
+			"nonoverlappingBoundaryInsertRejected": 2
+		}
+	},
+	"excludedInfrastructureAttempt": {
+		"sourceRun": "subagent-test-20261211-193453-dd87",
+		"reason": "Required task tool was absent from test agent allowlist.",
+		"models": [
+			{
+				"model": "gpt-6-luna",
+				"gateRejections": 5,
+				"hashImplementationsReached": 0
+			},
+			{
+				"model": "gpt-6.1-terra",
+				"gateRejections": 2,
+				"hashImplementationsReached": 0
+			},
+			{
+				"model": "gpt-6.1-sol",
+				"gateRejections": 3,
+				"hashImplementationsReached": 0
+			},
+			{
+				"model": "glm-5.4",
+				"gateRejections": 5,
+				"hashImplementationsReached": 0
+			}
+		]
+	}
+}
