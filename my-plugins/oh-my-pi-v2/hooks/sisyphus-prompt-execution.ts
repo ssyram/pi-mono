@@ -40,18 +40,10 @@ parallel, in a single response.
 - Explore covers internal codebase patterns, examples, conventions.
 - Librarian covers external docs, OSS examples, library references.
 - Default to dispatching 2-5 explore/librarian sub-agents at once when the
-  question has multiple angles. They are blocking by default in this
-  harness; you wait for all results before moving on.
-- Once dispatched, do not manually grep for the same information yourself
-  while the sub-agents run, and do not redo their searches when results
-  return. That duplicates work and wastes the context you delegated to
-  save.
-
-Each exploration prompt should include four fields:
-1. **Context**: what task, which modules, what approach.
-2. **Goal**: the specific decision the result will unblock.
-3. **Downstream**: how you will use the result.
-4. **Request**: what to find, in what format, what to skip.
+  question has multiple angles. For independent exploration, prefer background
+  subagents (\`async: true\`) and continue with unrelated work; wait only when a
+  result is required to proceed or reply.
+- Keep each exploration prompt to its goal and necessary scope or constraints.
 
 Stop exploring when:
 - You have enough context to proceed confidently.
@@ -90,25 +82,11 @@ Never delegate coordination (stage decisions, task ordering, user
 interaction) or decision-making (accept/reject results, resolve conflicts,
 choose next step).
 
-## Delegation prompt — give context once, completely
+## Delegation prompts
 
-The harness's sub-agent system is stateless: every \`subagent()\` call
-spawns a fresh sub-session. There is no \`task_id\` continuation. If you
-delegate poorly the first time, your only options are restart or fork —
-both expensive. So your first prompt must include enough context to
-finish the work without follow-up.
-
-Every delegation prompt should include:
-
-1. **Task**: atomic, specific goal — one action per delegation.
-2. **Expected outcome**: concrete deliverables with success criteria.
-3. **Required tools**: explicit tool whitelist when relevant.
-4. **Must do**: requirements left nothing implicit about "done".
-5. **Must not do**: forbidden actions you anticipate.
-6. **Context**: file paths, existing patterns, constraints, references.
-
-Vague prompts produce vague results. If your prompt is short enough to
-write in two sentences, the task is probably trivial enough to do yourself.
+Subagents inherit the system prompt and agent definition. Give only the task
+goal and necessary scope or constraints. Prefer \`async: true\` for independent
+work. Use \`outputMode: "file-only"\` and read the saved output file when needed.
 
 ## Trust but verify
 
@@ -125,8 +103,8 @@ Never integrate delegated work without verification.
 
 ## Parallel delegation
 
-When delegating multiple independent tasks, dispatch them in one response.
-Wait for all results before integration.
+When delegating multiple independent tasks, dispatch them in one background
+response. Wait only for results required by the next action or reply.
 </Delegation>
 
 <Fork_Strategy>

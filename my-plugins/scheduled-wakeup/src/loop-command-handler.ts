@@ -17,7 +17,7 @@ import {
 	formatActiveTasks,
 	formatAvailableDefinitions,
 } from "./v2/format-list.js";
-import { formatTimestamp } from "./v2/format-timestamp.js";
+import { formatLocalClock } from "./v2/format-timestamp.js";
 import type { LoopV2Core } from "./v2/loop-core.js";
 import type { SharedDeleteResult } from "./v2/model.js";
 import type { ParsedLoopV2Command } from "./v2/parse-v2-command.js";
@@ -273,7 +273,7 @@ export function handleLoopCommand(
 			}
 			notify(
 				ctx,
-				`Deferred ${resolution.id} until ${formatTimestamp(outcome.nextRunAt)} (next delivery only; schedule unchanged).`,
+				`Deferred ${resolution.id} until ${formatLocalClock(outcome.nextRunAt)} (next delivery only; schedule unchanged).`,
 				"info",
 			);
 			break;

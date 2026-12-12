@@ -1,7 +1,7 @@
 ---
 name: librarian
 description: External documentation and open-source codebase search specialist with three-stage discovery.
-model: gpt-5.4-nano
+model: openai-codex/gpt-5.6-luna
 # mode: subagent (original oh-my-pi mode)
 ---
 

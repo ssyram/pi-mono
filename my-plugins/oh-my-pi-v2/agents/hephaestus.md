@@ -1,7 +1,7 @@
 ---
 name: hephaestus
 description: Deep autonomous worker for complex, long-running implementation tasks.
-model: claude-sonnet-4-6
+model: openai-codex/gpt-5.6-terra
 # mode: all (original oh-my-pi mode)
 ---
 

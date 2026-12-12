@@ -15,6 +15,7 @@ import { AiSessionActions } from "../src/v2/ai-session-actions.js";
 import { DuePoller, type TimerHandle } from "../src/v2/due-poller.js";
 import { LoopV2Core } from "../src/v2/loop-core.js";
 import { parseLoopV2Command } from "../src/v2/parse-v2-command.js";
+import { formatLocalClock } from "../src/v2/format-timestamp.ts";
 import type { SessionEntryLike } from "../src/v2/session-entry-adapter.js";
 import { UserLoopV2Commands } from "../src/v2/user-commands.js";
 
@@ -86,7 +87,7 @@ describe("defer command delivery", () => {
 		assert.equal(setup.timer.delay, 120_000);
 		assert.match(
 			setup.notifications.at(-1)?.message ?? "",
-			new RegExp(new Date(NOW + 120_000).toISOString()),
+			new RegExp(formatLocalClock(NOW + 120_000)),
 		);
 		setup.clock.value += 120_000;
 		setup.fire();

@@ -9,10 +9,10 @@ import { formatDuration } from "./format-duration.js";
 import { loopErrorMessage } from "./loop-error-message.js";
 import { notifyLoop } from "./loop-notification.js";
 import {
-	formatQueuedSuffix,
+	formatHeld,
 	type LoopWidgetItem,
 	loopWidgetLines,
-	waitingSegment,
+	nextRunSegment,
 } from "./loop-widget-items.js";
 import { createWidgetSpaceProbe } from "./loop-widget-space.js";
 
@@ -27,14 +27,15 @@ const KEY = "loop-running-scripts";
 const SPINNER_FRAMES = ["◓", "◑", "◒", "◐"] as const;
 const TICK_MS = 1000;
 
-const queuedSuffix = (list: readonly LoopWidgetItem[]): string => {
+const heldSuffix = (list: readonly LoopWidgetItem[]): string => {
 	let wakeUps = 0;
 	let noWakes = 0;
 	for (const item of list) {
 		wakeUps += item.queued?.wakeUps ?? 0;
 		noWakes += item.queued?.noWakes ?? 0;
 	}
-	return formatQueuedSuffix(wakeUps, noWakes);
+	const held = formatHeld(wakeUps, noWakes);
+	return held === "" ? "" : ` · ${held}`;
 };
 
 const runningSegment = (list: readonly LoopWidgetItem[], now: number): string => {
@@ -43,7 +44,7 @@ const runningSegment = (list: readonly LoopWidgetItem[], now: number): string =>
 		.filter((value): value is number => value !== undefined);
 	if (started.length === 0) return "";
 	const elapsed = formatDuration(Math.max(0, now - Math.min(...started)));
-	return ` · ${started.length} running (${elapsed})`;
+	return ` · run ${started.length} (${elapsed})`;
 };
 
 export function createRunningWidget(
@@ -137,7 +138,7 @@ export function createRunningWidget(
 				ctx.ui.setWidget(
 					KEY,
 					[
-						` ${SPINNER_FRAMES[0]} Loop · ${items.length} scheduled${runningSegment(items, Date.now())}${waitingSegment(items)}${queuedSuffix(items)}`,
+						` ${SPINNER_FRAMES[0]} Loop ${items.length}${runningSegment(items, Date.now())}${nextRunSegment(items)}${heldSuffix(items)}`,
 					],
 					{
 						placement: "aboveEditor",
@@ -167,7 +168,7 @@ export function createRunningWidget(
 										expanded = false;
 										updateTimer();
 									}
-									const label = ` ${SPINNER_FRAMES[spinnerFrame]} Loop · ${items.length} scheduled${runningSegment(items, Date.now())}${waitingSegment(items)}${queuedSuffix(items)}`;
+									const label = ` ${SPINNER_FRAMES[spinnerFrame]} Loop ${items.length}${runningSegment(items, Date.now())}${nextRunSegment(items)}${heldSuffix(items)}`;
 									const summary = theme.fg(
 										"accent",
 										truncateToWidth(label, columns),

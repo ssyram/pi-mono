@@ -122,8 +122,8 @@ function buildCategoryGuidance(config: OhMyPiConfig): string {
 	for (const [name, cat] of Object.entries(cats)) {
 		lines.push(`| ${name} | ${cat.agent} | ${cat.model} | ${cat.description} |`);
 	}
-	lines.push("\nUse `subagent({agent: \"<agent>\", task: \"...\"})` to delegate.");
-	lines.push("Use `subagent({tasks: [{agent: \"...\", task: \"...\"}, ...]})` for parallel execution.");
+	lines.push("\nPrefer `subagent({agent: \"<agent>\", task: \"...\", async: true, outputMode: \"file-only\"})` for independent delegation.");
+	lines.push("Use `subagent({tasks: [{agent: \"...\", task: \"...\", outputMode: \"file-only\"}, ...], async: true})` for independent parallel delegation.");
 	return lines.join("\n");
 }
 

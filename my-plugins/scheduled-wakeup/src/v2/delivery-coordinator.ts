@@ -184,6 +184,7 @@ export function createDeliveryCoordinator(
 					view.taskId,
 					view.record.payload,
 					view.outcome,
+					view.record.startedAt,
 				),
 			});
 			pump();

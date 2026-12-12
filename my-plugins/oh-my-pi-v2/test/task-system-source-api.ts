@@ -8,3 +8,4 @@ export type {
 } from "../../../packages/coding-agent/dist/core/extensions/types.js";
 export type { SessionEntry } from "../../../packages/coding-agent/dist/core/session-manager.js";
 export type { Theme } from "../../../packages/coding-agent/dist/modes/interactive/theme/theme.js";
+export { getAgentDir } from "../../../packages/coding-agent/src/config.ts";

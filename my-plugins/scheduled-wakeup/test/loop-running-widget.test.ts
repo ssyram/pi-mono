@@ -46,9 +46,9 @@ test("rows are one per item with countdown or I/K/M and current command", () => 
 		1000,
 	);
 	assert.equal(lines.length, 2);
-	assert.match(lines[0] ?? "", /Running \(2\/3\/5\)/);
+	assert.match(lines[0] ?? "", /RUN .*2\/3\/5/);
 	assert.match(lines[0] ?? "", /当前脚本/);
-	assert.match(lines[1] ?? "", /Waiting 10s/);
+	assert.match(lines[1] ?? "", /WAIT 10s/);
 	for (const line of lines) {
 		assert.ok(visibleWidth(line) <= 80);
 		assert.ok(!line.includes("\n"));
@@ -64,7 +64,7 @@ test("waiting items keep a nonzero summary; zero and show off hide it", async ()
 	widget.refresh();
 	assert.match(
 		setup.header?.render(80)[0] ?? "",
-		/\u25D3 Loop · 1 scheduled/,
+		/\u25D3 Loop 1 · next /,
 	);
 	widget.setVisible(false);
 	assert.equal(setup.header, undefined);
@@ -89,7 +89,7 @@ test("waiting items keep a nonzero summary; zero and show off hide it", async ()
 	assert.ok(header, "header must exist");
 	assert.match(
 		header.render(80)[0] ?? "",
-		/\u25D3 Loop · 2 scheduled · 1 running \(\d+[yMdhms][0-9yMdhms]*\)/,
+		/\u25D3 Loop 2 · run 1 \(\d+[yMdhms][0-9yMdhms]*\)/,
 	);
 	items = [];
 	widget.refresh();
@@ -159,11 +159,11 @@ test("summary spinner advances on its own interval and stops when hidden or disp
 	widget.refresh();
 	const header = setup.header;
 	assert.ok(header);
-	assert.match(header.render(80)[0] ?? "", /\u25D3 Loop · 1 scheduled/);
+	assert.match(header.render(80)[0] ?? "", /\u25D3 Loop 1 · run 1 \(/);
 	t.mock.timers.tick(1000);
-	assert.match(header.render(80)[0] ?? "", /\u25D1 Loop · 1 scheduled/);
+	assert.match(header.render(80)[0] ?? "", /\u25D1 Loop 1/);
 	t.mock.timers.tick(2000);
-	assert.match(header.render(80)[0] ?? "", /\u25D0 Loop · 1 scheduled/);
+	assert.match(header.render(80)[0] ?? "", /\u25D0 Loop 1/);
 	widget.setVisible(false);
 	const stopped = setup.renders;
 	t.mock.timers.tick(3000);
@@ -236,25 +236,25 @@ test("collapsed header carries the earliest waiting countdown and ticks at 1s", 
 	widget.refresh();
 	const header = setup.header;
 	assert.ok(header);
-	assert.match(header.render(80)[0] ?? "", /Loop · 2 scheduled \(waiting 9s\)/);
+	assert.match(header.render(80)[0] ?? "", /Loop 2 · next 9s/);
 	t.mock.timers.tick(1000);
-	assert.match(header.render(80)[0] ?? "", /\(waiting 8s\)/);
+	assert.match(header.render(80)[0] ?? "", /next 8s/);
 	t.mock.timers.tick(8000);
-	assert.match(header.render(80)[0] ?? "", /\(waiting 0s\)/);
+	assert.doesNotMatch(header.render(80)[0] ?? "", /next/, "countdown vanishes at zero instead of freezing");
 	widget.dispose();
 });
 
-test("running items suppress the waiting segment", () => {
+test("running items keep the next-run segment", () => {
 	const setup = fixture("fullscreen");
 	const widget = createRunningWidget(setup.ctx, () => [
 		{ id: "far", nextRunAt: Date.now() + 60_000 },
 		{ id: "run", running: { id: "run", wakeUpId: "r1", startedAt: 0, success: 0, completed: 0, total: 1 } },
 	]);
 	widget.refresh();
-	assert.doesNotMatch(
+	assert.match(
 		setup.header?.render(80)[0] ?? "",
-		/waiting/,
-		"running present means no waiting segment",
+		/next \d+[yMdhms][0-9yMdhms]*/,
+		"running present still shows the next-run countdown",
 	);
 	widget.dispose();
 });
@@ -292,9 +292,9 @@ test("collapsed header counts up the longest running entry at 1s", (t) => {
 	widget.refresh();
 	const header = setup.header;
 	assert.ok(header);
-	assert.match(header.render(80)[0] ?? "", /· 2 running \(6s\)/);
+	assert.match(header.render(80)[0] ?? "", /run 2 \(6s\)/);
 	t.mock.timers.tick(1000);
-	assert.match(header.render(80)[0] ?? "", /· 2 running \(7s\)/);
+	assert.match(header.render(80)[0] ?? "", /run 2 \(7s\)/);
 	widget.dispose();
 });
 
@@ -330,7 +330,7 @@ test("running per-item line shows elapsed over budget, unlimited has no cap", ()
 		80,
 		now,
 	);
-	assert.match(lines[0] ?? "", /Running \(1\/1\/2\).* · 1m30s\/5m2s · /);
-	assert.match(lines[1] ?? "", /Running \(0\/0\/1\).* · 1m · /);
+	assert.match(lines[0] ?? "", /RUN 1m30s\/5m2s 1\/1\/2/);
+	assert.match(lines[1] ?? "", /RUN 1m 0\/0\/1/);
 	assert.doesNotMatch(lines[1] ?? "", /1m\//);
 });

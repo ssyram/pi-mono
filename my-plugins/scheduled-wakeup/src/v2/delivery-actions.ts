@@ -25,6 +25,7 @@ export function runDelivery(
 		completedAt: number;
 		content: string;
 	},
+	startedAt: number,
 ): (now: number) => TaskRun {
 	return (now: number) => ({
 		wakeUpId: taskId,
@@ -32,6 +33,7 @@ export function runDelivery(
 		successCount: outcome.successCount,
 		shouldWake: outcome.shouldWake,
 		completedAt: outcome.completedAt,
+		durationMs: Math.max(0, outcome.completedAt - startedAt),
 		content:
 			payload.scriptTask !== undefined && payload.includeTimestamp === true
 				? buildWakeUpContent(

@@ -51,6 +51,8 @@ export type TaskRun = {
 	successCount: number;
 	shouldWake: boolean;
 	completedAt: number;
+	/** Run wall time; undefined for instant prompt deliveries. */
+	durationMs?: number;
 	content: string;
 };
 

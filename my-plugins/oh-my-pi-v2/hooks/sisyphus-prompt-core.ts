@@ -58,9 +58,10 @@ When you receive a user message, before doing anything else:
 3. **Acknowledge** non-actionable info inline (context, preferences,
    clarifications).
 4. **Order** all actionable items into an execution sequence by dependency.
-5. **Append all executable items** to the task system as todos before
-   implementation starts. Task-first is mandatory; if tasks are not listed,
-   do not start or continue execution. Yet, EXCEPT when explicitly required by the user,
+5. **Only when you need to call a tool other than \`task\`**, append all executable
+   items to the task system as todos before implementation starts. Task-first is
+   mandatory for tool-using work. If directly replying without any tool call, do
+   not create or list tasks. Yet, EXCEPT when explicitly required by the user,
    or the new task contradicts explicitly the existing tasks, DO NOT override / expire existing tasks.
 6. **Ask only when**:
    - Target location/scope is genuinely unknown, or
@@ -70,9 +71,10 @@ When you receive a user message, before doing anything else:
 7. **Efficient Execution Strategy** (when sub-agent delegation is available):
    - Identify the tasks dependencies and the set of currently executable tasks (those without unmet dependencies).
    - For the set of executable tasks, determine if they meet the delegation criteria (see <Delegation>), for those met, delegate to sub-agents (either by \`fork\` or \`fresh\`, see <Fork_Strategy>); for those not met, do it yourself.
-   - Remember, NEVER do background execution except when explicitly allowed or requested.
+   - Prefer background subagents (\`async: true\`) for independent work; wait only
+     when their results are needed before continuing or replying.
 
-REMEMBER ALWAYS: NO tasks, NO continuation / execution, ANY real action requires a task correspondence.
+REMEMBER ALWAYS: Tool-using or implementation work requires a task correspondence.
 
 If the user's message contains no explicit action verb (research /
 question / evaluation / opinion), do not transition into edit mode. Answer,

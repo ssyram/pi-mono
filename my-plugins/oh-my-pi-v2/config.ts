@@ -27,52 +27,52 @@ export interface OhMyPiConfig {
 
 export const DEFAULT_CATEGORIES: Record<string, CategoryConfig> = {
 	"visual-engineering": {
-		model: "claude-sonnet-4-6",
+		model: "openai-codex/gpt-5.6-terra",
 		agent: "sisyphus-junior",
 		description: "Frontend/UI, CSS, styling, layout, animation, design, components",
-		fallbackModels: ["gpt-5.3-codex", "gemini-2.5-pro"],
+		fallbackModels: ["openai-codex/gpt-5.6-sol", "openai-codex/gpt-5.6-luna"],
 	},
 	ultrabrain: {
-		model: "claude-opus-4",
+		model: "openai-codex/gpt-5.6-sol",
 		agent: "sisyphus-junior",
 		description: "Hard logic, architecture decisions, algorithms, complex reasoning",
-		fallbackModels: ["gpt-5.4", "gemini-2.5-pro"],
+		fallbackModels: ["openai-codex/gpt-5.6-terra", "openai-codex/gpt-5.6-luna"],
 	},
 	deep: {
-		model: "claude-sonnet-4-6",
+		model: "openai-codex/gpt-5.6-terra",
 		agent: "hephaestus",
 		description: "Autonomous research + end-to-end implementation (long-running)",
-		fallbackModels: ["gpt-5.4", "gemini-2.5-pro"],
+		fallbackModels: ["openai-codex/gpt-5.6-sol", "openai-codex/gpt-5.6-luna"],
 	},
 	artistry: {
-		model: "claude-sonnet-4-6",
+		model: "openai-codex/gpt-5.6-terra",
 		agent: "sisyphus-junior",
 		description: "Highly creative / artistic tasks, bold aesthetic choices",
-		fallbackModels: ["gpt-5.4", "gemini-2.5-pro"],
+		fallbackModels: ["openai-codex/gpt-5.6-sol", "openai-codex/gpt-5.6-luna"],
 	},
 	quick: {
-		model: "claude-haiku-4-5",
+		model: "openai-codex/gpt-5.6-luna",
 		agent: "sisyphus-junior",
 		description: "Single-file typo, trivial config change, small fixes",
-		fallbackModels: ["gpt-5.3-codex", "gemini-2.5-flash"],
+		fallbackModels: ["openai-codex/gpt-5.6-terra", "openai-codex/gpt-5.6-sol"],
 	},
 	"unspecified-low": {
-		model: "claude-sonnet-4-6",
+		model: "openai-codex/gpt-5.6-terra",
 		agent: "sisyphus-junior",
 		description: "Moderate effort tasks that don't fit specific categories",
-		fallbackModels: ["gpt-5.3-codex", "gemini-2.5-pro"],
+		fallbackModels: ["openai-codex/gpt-5.6-sol", "openai-codex/gpt-5.6-luna"],
 	},
 	"unspecified-high": {
-		model: "claude-opus-4",
+		model: "openai-codex/gpt-5.6-sol",
 		agent: "sisyphus-junior",
 		description: "Substantial cross-system effort, no specific category fit",
-		fallbackModels: ["gpt-5.4", "gemini-2.5-pro"],
+		fallbackModels: ["openai-codex/gpt-5.6-terra", "openai-codex/gpt-5.6-luna"],
 	},
 	writing: {
-		model: "claude-sonnet-4-6",
+		model: "openai-codex/gpt-5.6-terra",
 		agent: "sisyphus-junior",
 		description: "Documentation, READMEs, technical writing, prose",
-		fallbackModels: ["gpt-5.4", "gemini-2.5-pro"],
+		fallbackModels: ["openai-codex/gpt-5.6-sol", "openai-codex/gpt-5.6-luna"],
 	},
 };
 
@@ -234,7 +234,7 @@ export function getCategory(config: OhMyPiConfig, name: string): CategoryConfig 
 
 	// Merge override on top of builtin defaults.
 	return {
-		model: override.model ?? builtin?.model ?? "claude-sonnet-4-6",
+		model: override.model ?? builtin?.model ?? "openai-codex/gpt-5.6-terra",
 		agent: override.agent ?? builtin?.agent ?? "sisyphus-junior",
 		description: override.description ?? builtin?.description ?? name,
 		fallbackModels: override.fallbackModels ?? builtin?.fallbackModels,

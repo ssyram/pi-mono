@@ -1,7 +1,7 @@
 ---
 name: atlas
 description: Master todo coordinator that delegates all implementation and verifies every result.
-model: claude-sonnet-4-6
+model: openai-codex/gpt-5.6-terra
 # mode: primary (original oh-my-pi mode)
 ---
 

@@ -77,7 +77,7 @@ For detailed architecture documentation, see `docs/ARCHITECTURE.md`. The Task Li
   "categories": {
     "ultrabrain": ["atlas", "prometheus"]
   },
-  "default_model": "claude-3.5-sonnet"
+  "default_model": "openai-codex/gpt-5.6-terra"
 }
 ```
 

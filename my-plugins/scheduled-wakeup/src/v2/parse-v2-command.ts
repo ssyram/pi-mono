@@ -76,6 +76,7 @@ export function loopV2HelpText(): string {
 		"/loop register <ws|workspace|global> <id|name>   Register a shared definition",
 		"/loop unregister <registration-id|name>         Remove this session's registration",
 		"/loop list                                    Show active set, live runs and pending deliveries",
+		"Widget marks: no mark = followUp, ⚡ = steering, ‼ = onceReady; held N↑M↓ counts queued results (↑ wake, ↓ no wake).",
 		"/loop stop <id|name|all>                      Stop tasks, runs and pending deliveries",
 		"/loop garbage-collect                         One GC pass using loop.gcCriteria (settings.json)",
 		"/loop delete [--force] <definition-id|name>    Delete a shared definition",
